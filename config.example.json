@@ -1,0 +1,10 @@
+{
+  "host": "localhost",
+  "port": 25565,
+  "username": "HelperBot",
+  "auth": "offline",
+  "version": false,
+  "owners": [],
+  "prefix": "!",
+  "reconnect": true
+}

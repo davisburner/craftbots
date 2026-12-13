@@ -1,0 +1,7 @@
+{
+    "oak_log": 64,
+    "cobblestone": 128,
+    "coal": 32,
+    "iron_ingot": 16,
+    "torch": 32
+}

@@ -1,0 +1,15 @@
+name: Settlements
+version: '${version}'
+main: com.craftbots.settlements.SettlementsPlugin
+api-version: '1.21'
+description: Villager workers whose jobs come from the items you give them.
+authors: [CraftBots]
+commands:
+  worker:
+    description: Manage villager workers.
+    usage: /worker <create|select|pos1|pos2|chest|pickup|unequip|start|stop|status|list|remove>
+    permission: settlements.use
+permissions:
+  settlements.use:
+    description: Create and manage villager workers.
+    default: true

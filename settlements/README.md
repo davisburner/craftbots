@@ -1,0 +1,182 @@
+# Settlements: villager workers
+
+A Paper plugin for Minecraft 1.21.6. Villagers do real jobs, and **the items you hand
+them decide which jobs** (like the old Clay Soldiers mod). Give one an axe and it cuts
+trees; add saplings and it replants; give it a hoe and seeds and it farms too. No AI model
+is involved yet. It's plain game logic.
+
+The ready-to-use plugin file is `dist/settlements-0.2.0.jar`. You don't have to
+build anything to try it.
+
+---
+
+## Part A: Set up a local test server (one time, about 15 minutes)
+
+We test on your own PC first so nothing can break the Akliz world.
+
+### 1. Install Java 21
+
+Paper 1.21.6 needs Java 21. The copy of Java inside the Minecraft launcher can't be used for this.
+
+1. Open PowerShell and type `java -version`. If it says `21` (or higher), skip to step 2.
+2. Go to https://adoptium.net/temurin/releases/?version=21, choose **Windows, x64, JDK, .msi**, and download it.
+3. Run the installer. On the "Custom Setup" screen, set **Add to PATH** and **Set JAVA_HOME variable** to
+   "Will be installed on local hard drive".
+4. Close PowerShell, open a new one, and check `java -version` again.
+
+### 2. Download Paper 1.21.6
+
+1. Go to https://papermc.io/downloads/all, pick **1.21.6**, and download the newest build.
+2. Make a folder for the test server and put the jar there, renamed to `paper.jar`:
+
+```powershell
+mkdir C:\path\to\CraftBots\settlements\run
+# move the downloaded file into that folder, then:
+cd C:\path\to\CraftBots\settlements\run
+Rename-Item (Get-ChildItem paper-*.jar).Name paper.jar
+```
+
+### 3. First start (accept the EULA)
+
+```powershell
+cd C:\path\to\CraftBots\settlements\run
+java -Xmx4G -jar paper.jar --nogui
+```
+
+It stops right away and creates `eula.txt`. Open that file in Notepad, change
+`eula=false` to `eula=true`, save it.
+
+### 4. Add the plugin and start for real
+
+```powershell
+cd C:\path\to\CraftBots\settlements\run
+mkdir plugins -Force
+copy ..\dist\settlements-0.2.0.jar plugins\
+java -Xmx4G -jar paper.jar --nogui
+```
+
+Wait for `Done (...)! For help, type "help"`. You should also see
+`[Settlements] Settlements enabled.` in the log.
+
+In that same window type `op YourMinecraftName` and press Enter, so you have admin rights.
+
+To stop the server later, type `stop` in that window.
+
+### 5. Join it
+
+Open Minecraft 1.21.6 > Multiplayer > Direct Connection > `localhost`.
+
+---
+
+## Part B: Hire workers
+
+### Items and the jobs they unlock
+
+Sneak (Shift) + right-click a villager while holding the item.
+
+| Item | Job | Needs |
+|---|---|---|
+| Axe | Cuts natural trees in the area, picks up logs, apples, sticks, saplings | work area, chest |
+| + Saplings | Also replants where it cut a tree | |
+| Hoe | Harvests ripe wheat, carrots, potatoes, beetroot | work area, chest |
+| + Seeds (wheat seeds, carrots, potatoes, beetroot seeds) | Also plants empty farmland, and turns dirt or grass within 4 blocks of water into farmland | |
+| Pickaxe | Mines stone, ores and other pickaxe blocks inside the box, top layer first | work area, chest |
+| Shovel | Digs dirt, sand, gravel and other shovel blocks inside the box, top layer first | work area, chest |
+| Chest (or barrel) | Courier: carries everything from a pickup chest to its delivery chest | pickup chest, delivery chest |
+
+- Items combine. A villager with an axe **and** a hoe farms when crops are ripe and cuts trees
+  in between, swapping tools in its hand. Its name tag shows what it's doing.
+- A tool goes in its hand if the hand is free, otherwise into its 8-slot inventory.
+- Workers only accept tools, saplings, seeds and chests, and only pick up items their jobs use.
+- They keep up to 16 saplings and 16 of each seed for planting. Everything else goes to the chest.
+- Tools wear out. When one breaks, the worker tells you in chat and keeps doing its other jobs.
+
+### Setting one up
+
+1. Sneak + right-click a villager with a tool or chest. It becomes a worker (`Worker1`, `Worker2`, ...)
+   and is selected for the commands below. To select a different one later, sneak + right-click it
+   with an empty hand (that also takes back the tool it's holding), or use `/worker select`.
+2. For axe, hoe, pickaxe or shovel jobs: look at one corner and type `/worker pos1`, then look at the
+   opposite corner and type `/worker pos2`.
+   - Trees and crops: anything above the ground between the corners counts (up to 48 blocks up).
+   - Mining and digging: only the exact box between the two corners, at most 6 layers deep (`max-dig-height`).
+     Mark the corners at the top and bottom of what you want cleared.
+3. Look at the chest it should deliver to and type `/worker chest`.
+4. Couriers only: look at the chest to collect from and type `/worker pickup`.
+5. `/worker start`.
+
+### Try a chain (preview of Phase 5)
+
+Give `Worker1` an axe, with its chest set to a "collection" chest by the forest. Give `Worker2` a chest
+item, set its `pickup` to that collection chest, and its `chest` to a warehouse chest farther away.
+The lumberjack fills the collection chest and the courier moves the wood to the warehouse.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `/worker start` / `/worker stop` | Put the selected worker on or off duty |
+| `/worker status` | What it can do, its tool's durability, what it carries, area, chests, last report |
+| `/worker list` | All workers |
+| `/worker select` | Select the worker you're looking at (or `/worker select Worker1`) |
+| `/worker pos1`, `/worker pos2` | Corners of the work area (the block you're looking at) |
+| `/worker chest` | The chest or barrel it delivers to |
+| `/worker pickup` | The chest or barrel a courier collects from |
+| `/worker unequip` | Take back everything it holds and carries |
+| `/worker create [name]` | Make the villager you're looking at a worker without giving it anything yet |
+| `/worker remove` | Make it a normal villager again; you get its items back |
+| `/worker reload` | Reload `config.yml` (operators only) |
+
+### Where things are saved
+
+All in `run\plugins\Settlements\`:
+- `workers.yml`: every worker's job (survives restarts). Workers from version 0.1 carry over.
+- `config.yml`: settings. A new install writes the new options; an existing config keeps working
+  without them (the defaults are used).
+- `events.jsonl`: a log of every report, one per line. The AI manager will read this in Phase 4.
+
+---
+
+## Phase 2 checks
+
+- [ ] A villager with only a hoe harvests ripe crops and delivers them; with seeds it also replants
+- [ ] With seeds near water, it tills dirt into farmland and plants it
+- [ ] A pickaxe worker clears the marked box layer by layer and never digs outside it, never next to water or lava
+- [ ] A villager with an axe and a hoe switches between the two jobs by itself
+- [ ] Taking a tool back (sneak + right-click, empty hand) stops that job only
+- [ ] A courier moves everything from its pickup chest to its delivery chest, and keeps its own chest item
+- [ ] Workers refuse other items (dirt, food, etc.)
+- [ ] After a server restart, workers keep their items and jobs
+
+## Phase 1 checks (lumberjack)
+
+- [x] It walks to a tree, chops every log, and the tree's wood ends up in the chest (confirmed Dec 13)
+
+---
+
+## Known limits (guesses to confirm in testing)
+
+- **Movement.** Workers walk with Minecraft's own pathfinder. The villager's normal brain
+  sometimes wants to wander, so the plugin keeps re-sending the destination. If a worker
+  stands still for 4 seconds, it hops up to 3 blocks toward its goal (`allow-nudge` in config.yml).
+  After 4 hops it skips that target and tells you.
+- **Felling.** Lumberjacks cut every connected log while standing at the bottom of the tree.
+- **Mining pits.** Villagers can only step up 1 block. In a deep pit they rely on the hop above, which is
+  why the default depth is 6 layers.
+- **One area per worker.** A worker with an axe and a hoe uses the same area for both. Named areas
+  (a forest, a farm, a mine) come with Phase 3.
+- **Villagers with a job** (librarian, farmer, ...) may briefly swap the tool for a trade item
+  when a player stands nearby. The plugin puts the tool back. Unemployed villagers avoid this.
+- Workers only run while a player is nearby (the chunk is loaded).
+
+---
+
+## Building from source (only if you change the code)
+
+```powershell
+cd C:\path\to\CraftBots\settlements
+.\gradlew.bat build
+```
+
+The new jar is `build\libs\settlements-0.2.0.jar`. The first build downloads Gradle and the
+Paper API, so it takes a few minutes.

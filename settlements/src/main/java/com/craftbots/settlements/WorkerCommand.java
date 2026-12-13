@@ -1,0 +1,314 @@
+package com.craftbots.settlements;
+
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.block.Block;
+import org.bukkit.block.Container;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabExecutor;
+import org.bukkit.entity.Entity;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Villager;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/** /worker commands. Most of them act on the worker you selected (or just created). */
+public final class WorkerCommand implements TabExecutor {
+
+    private static final List<String> SUBS = List.of(
+            "create", "select", "pos1", "pos2", "chest", "pickup", "unequip", "start", "stop", "status", "list", "remove", "reload");
+
+    private final SettlementsPlugin plugin;
+
+    public WorkerCommand(SettlementsPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (args.length == 0) {
+            help(sender);
+            return true;
+        }
+        String sub = args[0].toLowerCase();
+        if (sub.equals("list")) {
+            list(sender);
+            return true;
+        }
+        if (sub.equals("reload")) {
+            if (!sender.isOp()) {
+                err(sender, "Only operators can reload.");
+                return true;
+            }
+            plugin.reloadConfig();
+            ok(sender, "Settlements config reloaded.");
+            return true;
+        }
+        if (!(sender instanceof Player p)) {
+            err(sender, "Run this in game.");
+            return true;
+        }
+        switch (sub) {
+            case "create" -> create(p, args);
+            case "select" -> select(p, args);
+            case "pos1", "pos2" -> pos(p, sub.equals("pos1"));
+            case "chest" -> chest(p, false);
+            case "pickup" -> chest(p, true);
+            case "unequip" -> unequip(p);
+            case "start" -> startStop(p, true);
+            case "stop" -> startStop(p, false);
+            case "status" -> status(p, args);
+            case "remove" -> remove(p);
+            default -> help(p);
+        }
+        return true;
+    }
+
+    private void create(Player p, String[] args) {
+        Villager v = lookedAtVillager(p);
+        if (v == null) {
+            err(p, "Look at a villager (within 6 blocks) first.");
+            return;
+        }
+        Worker w = plugin.registry().get(v.getUniqueId());
+        if (w != null) {
+            plugin.select(p, w);
+            ok(p, "That villager is already " + w.name + ". Selected it.");
+            return;
+        }
+        String name = args.length > 1 ? args[1] : plugin.registry().nextName();
+        if (plugin.registry().byName(name) != null) {
+            err(p, "A worker called " + name + " already exists.");
+            return;
+        }
+        w = plugin.registry().add(v.getUniqueId(), name, p.getUniqueId());
+        plugin.select(p, w);
+        plugin.brain().setState(v, w, w.state);
+        ok(p, "Created " + name + ". Give it a tool or chest: sneak + right-click it while holding one.");
+    }
+
+    private void select(Player p, String[] args) {
+        Worker w;
+        if (args.length > 1) {
+            w = plugin.registry().byName(args[1]);
+        } else {
+            Villager v = lookedAtVillager(p);
+            w = v == null ? null : plugin.registry().get(v.getUniqueId());
+        }
+        if (w == null) {
+            err(p, "No worker found. Look at one, or use /worker select <name>.");
+            return;
+        }
+        plugin.select(p, w);
+        ok(p, "Selected " + w.name + ".");
+    }
+
+    private void pos(Player p, boolean first) {
+        Worker w = selected(p);
+        if (w == null) return;
+        Block b = p.getTargetBlockExact(8);
+        Location loc = b != null ? b.getLocation() : p.getLocation().getBlock().getLocation();
+        if (first) w.pos1 = loc; else w.pos2 = loc;
+        ok(p, (first ? "Corner 1" : "Corner 2") + " set at " + loc.getBlockX() + " " + loc.getBlockY() + " " + loc.getBlockZ() + ".");
+        if (w.pos1 != null && w.pos2 != null) {
+            if (!w.pos1.getWorld().equals(w.pos2.getWorld())) {
+                err(p, "Both corners must be in the same world.");
+                return;
+            }
+            WorkArea area = WorkArea.of(w.pos1, w.pos2);
+            long max = plugin.getConfig().getLong("max-area-columns", 4096);
+            if (area.columns() > max) {
+                err(p, "That area is " + area.columns() + " columns; the limit is " + max + " (see config.yml).");
+                return;
+            }
+            w.area = area;
+            w.rescan();
+            plugin.registry().markDirty();
+            ok(p, w.name + "'s work area: " + area.describe() + ".");
+        }
+    }
+
+    private void chest(Player p, boolean pickup) {
+        Worker w = selected(p);
+        if (w == null) return;
+        Block b = p.getTargetBlockExact(6);
+        if (b == null || !(b.getState() instanceof Container)) {
+            err(p, "Look at a chest or barrel (within 6 blocks).");
+            return;
+        }
+        if (pickup) {
+            w.pickup = b.getLocation();
+            ok(p, w.name + " will collect from the " + Items.pretty(b.getType()) + " at " + Items.xyz(b)
+                    + " (only matters if it has a chest item: courier job).");
+        } else {
+            w.chest = b.getLocation();
+            ok(p, w.name + " will deliver to the " + Items.pretty(b.getType()) + " at " + Items.xyz(b) + ".");
+        }
+        w.rescan();
+        plugin.registry().markDirty();
+    }
+
+    private void unequip(Player p) {
+        Worker w = selected(p);
+        if (w == null) return;
+        if (!(Bukkit.getEntity(w.id) instanceof Villager v)) {
+            err(p, w.name + " isn't loaded. Go near it first.");
+            return;
+        }
+        List<ItemStack> items = new ArrayList<>();
+        ItemStack hand = v.getEquipment().getItemInMainHand();
+        if (!hand.isEmpty()) items.add(hand);
+        for (ItemStack it : v.getInventory().getContents()) if (it != null && !it.isEmpty()) items.add(it);
+        v.getEquipment().setItemInMainHand(null);
+        v.getInventory().clear();
+        w.handBackup = null;
+        w.clearTarget();
+        w.job = null;
+        plugin.registry().markDirty();
+        EquipListener.giveOrDrop(p, items);
+        ok(p, "Took " + items.size() + " stack(s) from " + w.name + ".");
+    }
+
+    private void startStop(Player p, boolean start) {
+        Worker w = selected(p);
+        if (w == null) return;
+        w.enabled = start;
+        w.lastReport = "";
+        w.clearTarget();
+        w.cooldown = 0;
+        w.job = null;
+        w.rescan();
+        plugin.registry().markDirty();
+        Entity e = Bukkit.getEntity(w.id);
+        if (e instanceof Villager v) {
+            v.getPathfinder().stopPathfinding();
+            plugin.brain().setState(v, w, WorkerState.IDLE);
+        }
+        if (!start) {
+            ok(p, w.name + " stopped.");
+            return;
+        }
+        List<String> missing = new ArrayList<>();
+        if (!(e instanceof Villager v) || plugin.brain().equippedJobs(v).isEmpty()) missing.add("a tool or chest item");
+        if (w.chest == null) missing.add("a delivery chest (/worker chest)");
+        if (missing.isEmpty()) ok(p, w.name + " is going to work.");
+        else ok(p, w.name + " is on duty but still needs " + String.join(", ", missing) + ".");
+    }
+
+    private void status(Player p, String[] args) {
+        Worker w = args.length > 1 ? plugin.registry().byName(args[1]) : selected(p);
+        if (w == null) {
+            if (args.length > 1) err(p, "No worker called " + args[1] + ".");
+            return;
+        }
+        Entity e = Bukkit.getEntity(w.id);
+        line(p, w.name + " - " + w.state.label + (w.enabled ? "" : " (stopped)"));
+        if (e instanceof Villager v) {
+            line(p, "Can: " + plugin.describeJobs(v));
+            ItemStack tool = v.getEquipment().getItemInMainHand();
+            if (!tool.isEmpty() && tool.getType().getMaxDurability() > 0) {
+                int max = tool.getType().getMaxDurability();
+                int used = tool.getItemMeta() instanceof Damageable d ? d.getDamage() : 0;
+                line(p, "Holding: " + Items.pretty(tool.getType()) + " (" + (max - used) + "/" + max + " uses left)");
+            } else {
+                line(p, "Holding: " + (tool.isEmpty() ? "nothing" : Items.pretty(tool.getType())));
+            }
+            Map<String, Integer> inv = new TreeMap<>();
+            for (ItemStack it : v.getInventory().getContents()) {
+                if (it != null && !it.isEmpty()) inv.merge(Items.pretty(it.getType()), it.getAmount(), Integer::sum);
+            }
+            line(p, "Carrying: " + (inv.isEmpty() ? "nothing" : inv.toString().replace("{", "").replace("}", "").replace("=", " x")));
+            line(p, "At: " + v.getLocation().getBlockX() + " " + v.getLocation().getBlockY() + " " + v.getLocation().getBlockZ());
+        } else {
+            line(p, "Not loaded right now (no player nearby).");
+        }
+        line(p, "Area: " + (w.area == null ? "not set" : w.area.describe()));
+        line(p, "Delivers to: " + (w.chest == null ? "not set" : Items.xyz(w.chest.getBlock())));
+        if (w.pickup != null) line(p, "Collects from: " + Items.xyz(w.pickup.getBlock()));
+        if (!w.lastReport.isEmpty()) line(p, "Last report: " + w.lastReport);
+    }
+
+    private void list(CommandSender s) {
+        if (plugin.registry().all().isEmpty()) {
+            line(s, "No workers yet. Sneak + right-click a villager with an axe.");
+            return;
+        }
+        for (Worker w : plugin.registry().all()) {
+            line(s, w.name + " - " + w.state.label + (w.enabled ? "" : " (stopped)"));
+        }
+    }
+
+    private void remove(Player p) {
+        Worker w = selected(p);
+        if (w == null) return;
+        Entity e = Bukkit.getEntity(w.id);
+        if (e instanceof Villager v) {
+            v.getPathfinder().stopPathfinding();
+            v.customName(null);
+            v.setCustomNameVisible(false);
+            List<ItemStack> items = new ArrayList<>();
+            ItemStack hand = v.getEquipment().getItemInMainHand();
+            if (!hand.isEmpty()) items.add(hand);
+            for (ItemStack it : v.getInventory().getContents()) if (it != null && !it.isEmpty()) items.add(it);
+            v.getEquipment().setItemInMainHand(null);
+            v.getInventory().clear();
+            EquipListener.giveOrDrop(p, items);
+        }
+        plugin.registry().remove(w.id);
+        plugin.select(p, null);
+        ok(p, w.name + " is a normal villager again. You got its items back.");
+    }
+
+    // ------------------------------------------------------------------ helpers
+
+    private Worker selected(Player p) {
+        Worker w = plugin.selected(p);
+        if (w == null) err(p, "Select a worker first: look at it and type /worker select (or sneak + right-click it with an empty hand).");
+        return w;
+    }
+
+    private static Villager lookedAtVillager(Player p) {
+        Entity e = p.getTargetEntity(6);
+        return e instanceof Villager v ? v : null;
+    }
+
+    private static void help(CommandSender s) {
+        line(s, "Settlements - villager workers. Sneak + right-click a villager to give it items:");
+        line(s, " axe = cut trees, saplings = replant, hoe = harvest crops, seeds = plant/till,");
+        line(s, " pickaxe = mine, shovel = dig, chest = carry items from /worker pickup to /worker chest");
+        line(s, "/worker pos1, pos2 (work area), chest (delivery), pickup (courier source)");
+        line(s, "/worker start | stop | status | list | select | unequip | remove");
+        line(s, "Sneak + right-click with an empty hand takes a tool back.");
+    }
+
+    private static void ok(CommandSender s, String m) {
+        s.sendMessage(Component.text(m, NamedTextColor.GREEN));
+    }
+
+    private static void err(CommandSender s, String m) {
+        s.sendMessage(Component.text(m, NamedTextColor.RED));
+    }
+
+    private static void line(CommandSender s, String m) {
+        s.sendMessage(Component.text(m, NamedTextColor.YELLOW));
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        List<String> out = new ArrayList<>();
+        if (args.length == 1) {
+            for (String s : SUBS) if (s.startsWith(args[0].toLowerCase())) out.add(s);
+        } else if (args.length == 2 && (args[0].equalsIgnoreCase("select") || args[0].equalsIgnoreCase("status"))) {
+            for (Worker w : plugin.registry().all()) if (w.name.toLowerCase().startsWith(args[1].toLowerCase())) out.add(w.name);
+        }
+        return out;
+    }
+}

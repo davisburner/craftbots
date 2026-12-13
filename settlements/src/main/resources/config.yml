@@ -1,0 +1,38 @@
+# Settlements settings. Restart the server (or /worker reload) after editing.
+
+# How fast workers walk (1.0 = normal villager speed setting used by the pathfinder).
+walk-speed: 0.7
+
+# A worker heads to its chest once it carries this many items (or its 8 slots are full).
+# Couriers go as soon as they carry anything.
+deposit-threshold: 32
+
+# Saplings a worker keeps for replanting instead of putting them in the chest.
+keep-saplings: 16
+
+# Replant a sapling where a tree was cut (needs saplings in the worker's inventory).
+replant: true
+
+# Biggest work area allowed, in columns (64 x 64 = 4096).
+max-area-columns: 4096
+
+# If a worker is stuck for a few seconds, hop it a couple of blocks toward its goal.
+# Turn off if you only want pure walking (it will then give up and report instead).
+allow-nudge: true
+
+# Only cut trees that have natural (non player-placed) leaves next to them.
+# This protects log buildings inside the work area.
+natural-trees-only: true
+
+# Send worker reports (finished trips, problems) to the worker's owner in chat.
+chat-reports: true
+
+# Seeds (wheat seeds, carrots, potatoes, beetroot seeds) a farmer keeps for planting, per type.
+keep-seeds: 16
+
+# Farmers with seeds turn dirt or grass next to water (within 4 blocks) into farmland.
+till: true
+
+# Miners and diggers clear the box between the corners from the top down,
+# at most this many layers deep. Deep pits are hard for villagers to climb out of.
+max-dig-height: 6

@@ -1,0 +1,23 @@
+# Dependencies and build output
+node_modules/
+nmp-cache/
+settlements/build/
+settlements/.gradle/
+settlements/run/
+
+# Secrets and per-machine settings (never commit)
+config.json
+keys.json
+server-tools/akliz-credential.xml
+server-tools/akliz-config.json
+*.credential.xml
+
+# Bot memory and local leftovers
+mindcraft/bots/
+_old/
+settlements/_old/
+mindcraft-craftbots.tar.gz
+.idea/
+.vscode/
+*.log
+mindcraft/server.local.json
