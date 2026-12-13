@@ -21,3 +21,4 @@ mindcraft-craftbots.tar.gz
 .vscode/
 *.log
 mindcraft/server.local.json
+settlements/dist/server-backup-*/

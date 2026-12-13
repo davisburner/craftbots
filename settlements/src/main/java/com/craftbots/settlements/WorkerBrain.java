@@ -13,6 +13,7 @@ import org.bukkit.block.Lidded;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Villager;
+import org.bukkit.entity.memory.MemoryKey;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -84,6 +85,11 @@ public final class WorkerBrain {
             setState(v, w, WorkerState.IDLE);
             return;
         }
+        if (w.home != null && isNight(v) && plugin.getConfig().getBoolean("rest-at-night", true)) {
+            rest(v, w);
+            return;
+        }
+        if (w.state == WorkerState.RESTING) setState(v, w, WorkerState.IDLE);
         if (w.chest == null) {
             setState(v, w, WorkerState.UNASSIGNED);
             plugin.reporter().report(w, Kind.PROBLEM, "NOT_ASSIGNED",
@@ -206,6 +212,51 @@ public final class WorkerBrain {
         setState(v, w, WorkerState.IDLE);
         plugin.reporter().report(w, Kind.TASK_COMPLETE, "AREA_CLEARED",
                 "Nothing to do right now. I'll keep checking.", v.getLocation());
+        // Wait at the workstation instead of wandering.
+        if (w.workstation != null && w.workstation.getWorld() == v.getWorld()
+                && !isNear(v, w.workstation.getBlock(), 2.5, 2.5)) {
+            w.phaseCycles++;
+            Location dest = standSpotNear(w.workstation.getBlock());
+            if (dest == null) dest = w.workstation.clone().add(0.5, 1, 0.5);
+            if (move(v, w, dest) == Move.GAVE_UP || w.phaseCycles > TRAVEL_TIMEOUT) w.resetMovement();
+        }
+    }
+
+    // ------------------------------------------------------------------ resting
+
+    public static boolean isNight(Villager v) {
+        long t = v.getWorld().getTime();
+        return t >= 12500 && t < 23500;
+    }
+
+    /** Night: walk to its bed and sleep there. Work resumes in the morning. */
+    private void rest(Villager v, Worker w) {
+        if (w.state != WorkerState.RESTING) {
+            v.getPathfinder().stopPathfinding();
+            w.clearTarget();
+            w.job = null;
+            v.setMemory(MemoryKey.HOME, w.home.clone());
+            setState(v, w, WorkerState.RESTING);
+        }
+        if (v.isSleeping()) return;
+        Block bed = w.home.getBlock();
+        if (!org.bukkit.Tag.BEDS.isTagged(bed.getType())) {
+            plugin.reporter().report(w, Kind.PROBLEM, "HOME_MISSING",
+                    "My bed at " + Items.xyz(bed) + " is gone. Set a new one with /worker home.", v.getLocation());
+            return;
+        }
+        if (isNear(v, bed, 2.0, 2.0)) {
+            v.sleep(w.home.clone());
+            return;
+        }
+        w.phaseCycles++;
+        Location dest = standSpotNear(bed);
+        if (dest == null) dest = w.home.clone().add(0.5, 0, 0.5);
+        if (move(v, w, dest) == Move.GAVE_UP || w.phaseCycles > TRAVEL_TIMEOUT) {
+            w.resetMovement();
+            plugin.reporter().report(w, Kind.PROBLEM, "HOME_UNREACHABLE",
+                    "I can't reach my bed at " + Items.xyz(bed) + ".", v.getLocation());
+        }
     }
 
     private boolean shouldDeposit(Villager v, Worker w) {
@@ -353,14 +404,22 @@ public final class WorkerBrain {
     /** Dropped items this worker's jobs care about, inside (or just outside) its work area. */
     private List<Item> wantedItemsNear(Location center, Worker w, double horizontal, double vertical) {
         List<Item> out = new ArrayList<>();
-        if (center.getWorld() == null || w.area == null) return out;
+        List<WorkArea> areas = w.allAreas();
+        if (center.getWorld() == null || areas.isEmpty()) return out;
         Entity self = Bukkit.getEntity(w.id);
         if (!(self instanceof Villager v)) return out;
         List<Job> equipped = equippedJobs(v);
         for (Entity e : center.getWorld().getNearbyEntities(center, horizontal, vertical, horizontal)) {
             if (!(e instanceof Item item) || !item.isValid()) continue;
             if (horizontalDistSq(item.getLocation(), center) > horizontal * horizontal) continue;
-            if (!w.area.containsColumn(item.getLocation(), 3)) continue;
+            boolean inside = false;
+            for (WorkArea a : areas) {
+                if (a.containsColumn(item.getLocation(), 3)) {
+                    inside = true;
+                    break;
+                }
+            }
+            if (!inside) continue;
             Material m = item.getItemStack().getType();
             for (Job j : equipped) {
                 if (j.wantsItem(w, m)) {

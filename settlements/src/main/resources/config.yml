@@ -36,3 +36,10 @@ till: true
 # Miners and diggers clear the box between the corners from the top down,
 # at most this many layers deep. Deep pits are hard for villagers to climb out of.
 max-dig-height: 6
+
+# Settlements: default and largest radius (blocks from the center to the edge).
+default-settlement-radius: 48
+max-settlement-radius: 128
+
+# Workers with a home bed (/worker home) stop at night and sleep there.
+rest-at-night: true

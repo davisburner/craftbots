@@ -69,6 +69,11 @@ public final class EquipListener implements Listener {
                 return;
             }
             w = plugin.registry().add(v.getUniqueId(), plugin.registry().nextName(), p.getUniqueId());
+            Settlement home = plugin.settlements().at(v.getLocation());
+            if (home != null) {
+                w.settlement = home.name;
+                p.sendMessage(Component.text(w.name + " joined " + home.name + ".", NamedTextColor.GREEN));
+            }
             p.sendMessage(Component.text(w.name + " is now a worker. Set it up with /worker chest (and /worker pos1, "
                     + "/worker pos2 for jobs that need an area), then /worker start.", NamedTextColor.YELLOW));
         }

@@ -10,7 +10,8 @@ public enum WorkerState {
     COLLECTING("Collecting"),          // picking up dropped items
     TRANSPORTING("Hauling"),           // walking to the chest
     DEPOSITING("Depositing"),          // putting items in the chest
-    BLOCKED("Blocked");                // something is wrong; see last report
+    BLOCKED("Blocked"),                // something is wrong; see last report
+    RESTING("Resting");                // night time, in or walking to its bed
 
     public final String label;
 

@@ -33,7 +33,9 @@ public interface Job {
 
     /** Other requirements besides the tool (e.g. a chest item, a pickup chest). Report what is missing, or null if fine. */
     default String missing(Villager v, Worker w) {
-        return w.area == null ? "a work area (/worker pos1 and pos2)" : null;
+        if (w.areaFor(this) != null) return null;
+        ZoneType t = ZoneType.forJob(id());
+        return "a work area (/worker assign <" + (t == null ? "zone" : t.name().toLowerCase()) + " zone>, or /worker pos1 and pos2)";
     }
 
     /** Should collected item of this type be picked up by this worker? */

@@ -1,4 +1,4 @@
-# Akliz server file access
+﻿# Akliz server file access
 
 Lets Claude (or you) list, download and upload files on the Akliz Minecraft server over SFTP from this PC.
 Uses the WinSCP that's already installed. Host, port (22), username and the server's key fingerprint
@@ -30,6 +30,7 @@ Run from this folder (`cd C:\path\to\CraftBots\server-tools`):
 | List a folder | `.\akliz.ps1 list /papermc` |
 | Download a file | `.\akliz.ps1 get /papermc/server.properties C:\Temp\` |
 | Upload a file (changes the server) | `.\akliz.ps1 put .\MyPlugin.jar /papermc/plugins/` |
+| Delete one file (changes the server) | `.\akliz.ps1 rm /papermc/plugins/OldPlugin.jar` |
 
 Claude asks before any upload or change on the server. Restart the server from the Akliz panel
 after adding a plugin.

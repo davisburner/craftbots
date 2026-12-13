@@ -120,7 +120,7 @@ public final class FarmJob implements Job {
      */
     private List<Block> scan(Worker w, boolean hasSeeds, Block around, int radius) {
         List<Block> out = new ArrayList<>();
-        WorkArea a = w.area;
+        WorkArea a = w.areaFor(this);
         World world = Bukkit.getWorld(a.world());
         if (world == null) return out;
         int x0 = a.minX(), x1 = a.maxX(), z0 = a.minZ(), z1 = a.maxZ();

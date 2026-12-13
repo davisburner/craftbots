@@ -2,9 +2,10 @@
 #   .\akliz.ps1 list <remote-folder>
 #   .\akliz.ps1 get  <remote-file> <local-folder-or-file>
 #   .\akliz.ps1 put  <local-file>  <remote-folder-or-file>    (changes the server)
+#   .\akliz.ps1 rm   <remote-file>                            (deletes one file; changes the server)
 #   .\akliz.ps1 test                                          (read-only login check)
 param(
-    [Parameter(Mandatory, Position = 0)][ValidateSet('list', 'get', 'put', 'test')][string]$Action,
+    [Parameter(Mandatory, Position = 0)][ValidateSet('list', 'get', 'put', 'rm', 'test')][string]$Action,
     [Parameter(Position = 1)][string]$Path = '/',
     [Parameter(Position = 2)][string]$Target
 )
@@ -50,6 +51,13 @@ try {
             if (-not $Target) { throw 'put needs a remote destination, e.g. /papermc/plugins/' }
             $r = $session.PutFiles($Path, $Target)
             $r.Check(); $r.Transfers | ForEach-Object { "Uploaded $($_.FileName) -> $($_.Destination)" }
+        }
+        'rm' {
+            if ($Path -eq '/' -or $Path.EndsWith('/')) { throw 'rm needs one remote file, e.g. /papermc/plugins/Old.jar' }
+            $info = $session.GetFileInfo($Path)
+            if ($info.IsDirectory) { throw "$Path is a folder; rm only deletes single files." }
+            $r = $session.RemoveFiles($session.EscapeFileMask($Path))
+            $r.Check(); $r.Removals | ForEach-Object { "Deleted $($_.FileName)" }
         }
     }
 }

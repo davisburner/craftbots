@@ -6,6 +6,8 @@ import org.bukkit.block.Block;
 import org.bukkit.inventory.ItemStack;
 
 import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,6 +30,10 @@ public final class Worker {
     public WorkArea area;
     public Location chest;              // where it delivers
     public Location pickup;             // couriers: where it collects from
+    public String settlement;           // name of the settlement it belongs to, or null
+    public final List<String> zones = new ArrayList<>(); // assigned zone names in that settlement
+    public Location home;               // its bed
+    public Location workstation;        // where it waits when there's nothing to do
     /** Copy of the held tool, only used to restore it if vanilla code clears the villager's hand. */
     public ItemStack handBackup;
 
@@ -71,6 +77,33 @@ public final class Worker {
         queue.clear();
         progress = 0;
         resetMovement();
+    }
+
+    /** The area a job works in: an assigned zone of the right type, else the worker's own pos1/pos2 area. */
+    public WorkArea areaFor(Job job) {
+        ZoneType type = ZoneType.forJob(job.id());
+        Settlement s = SettlementsPlugin.instance().settlements().get(settlement);
+        if (type != null && s != null) {
+            for (String zn : zones) {
+                Settlement.Zone z = s.zone(zn);
+                if (z != null && z.type() == type) return z.area();
+            }
+        }
+        return area;
+    }
+
+    /** Every area this worker may work in (its own area plus all assigned zones). */
+    public List<WorkArea> allAreas() {
+        List<WorkArea> out = new ArrayList<>();
+        if (area != null) out.add(area);
+        Settlement s = SettlementsPlugin.instance().settlements().get(settlement);
+        if (s != null) {
+            for (String zn : zones) {
+                Settlement.Zone z = s.zone(zn);
+                if (z != null) out.add(z.area());
+            }
+        }
+        return out;
     }
 
     /** Forget scan timers and skipped targets, e.g. after the area changes. */

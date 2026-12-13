@@ -5,7 +5,7 @@ them decide which jobs** (like the old Clay Soldiers mod). Give one an axe and i
 trees; add saplings and it replants; give it a hoe and seeds and it farms too. No AI model
 is involved yet. It's plain game logic.
 
-The ready-to-use plugin file is `dist/settlements-0.2.0.jar`. You don't have to
+The ready-to-use plugin file is `dist/settlements-0.3.0.jar`. You don't have to
 build anything to try it.
 
 ---
@@ -51,7 +51,7 @@ It stops right away and creates `eula.txt`. Open that file in Notepad, change
 ```powershell
 cd C:\path\to\CraftBots\settlements\run
 mkdir plugins -Force
-copy ..\dist\settlements-0.2.0.jar plugins\
+copy ..\dist\settlements-0.3.0.jar plugins\
 java -Xmx4G -jar paper.jar --nogui
 ```
 
@@ -137,6 +137,52 @@ All in `run\plugins\Settlements\`:
 
 ---
 
+## Part C: Settlements (Phase 3)
+
+A settlement groups workers, named work zones and storage in one place, so each worker
+can have a different zone per job (for example: farm in "wheatfield", chop in "northwoods").
+
+### Set one up
+
+1. Stand in the middle of your village (or look at its bell) and type `/settle create Riverside`.
+   That makes a 97 x 97 block settlement (radius 48). Add a number for a different size:
+   `/settle create Riverside 64` (max 128).
+2. **Zones.** Look at one corner and type `/settle pos1`, then the opposite corner and `/settle pos2`. Then:
+   `/settle zone northwoods forest` (types: `forest`, `farm`, `mine`, `dig`). Make as many as you like.
+3. **Storage.** Look at a chest and type `/settle storage warehouse`.
+4. **Workers.** A villager you hire inside the settlement joins it automatically. For existing workers,
+   select one and type `/worker join` (it joins the settlement it's standing in) or `/worker join Riverside`.
+5. Give each worker zones and a chest by name:
+   `/worker assign northwoods`, `/worker assign wheatfield`, `/worker chest warehouse`.
+   A worker uses one zone per type; assigning a new forest replaces its old forest.
+   (A worker without a zone of the right type still uses its own `/worker pos1`/`pos2` area.)
+6. **Home and workstation (optional).** Look at a bed and type `/worker home`: the worker stops at night,
+   walks to that bed and sleeps, and goes back to work in the morning. Look at any block (a crafting table,
+   a lectern...) and type `/worker workstation`: the worker waits there when it has nothing to do.
+
+### See what's going on
+
+| Command | What it shows |
+|---|---|
+| `/settle info` | Boundary, zones, storage, and every worker with its state and zones |
+| `/settle stock` | Everything in all the settlement's storage chests added up |
+| `/settle list` | All settlements |
+
+Other commands: `/settle unzone <name>`, `/settle unstorage <name>`, `/settle remove` (founder or op only;
+workers keep their items).
+
+Settlements are saved in `plugins\Settlements\settlements.yml`.
+
+## Phase 3 checks
+
+- [ ] `/settle create` makes a settlement and `/settle info` shows it
+- [ ] Two zones of different types (a forest and a farm): one worker with an axe and a hoe chops only in
+      the forest zone and farms only in the farm zone
+- [ ] Two workers deliver to the same named storage, and `/settle stock` adds up what they brought
+- [ ] With a home bed, a worker goes to bed at night (or after `/time set night`) and back to work at `/time set day`
+- [ ] With a workstation, an idle worker waits next to it
+- [ ] After a restart, `/settle info` still shows zones, storage and workers
+
 ## Phase 2 checks
 
 - [ ] A villager with only a hoe harvests ripe crops and delivers them; with seeds it also replants
@@ -163,8 +209,7 @@ All in `run\plugins\Settlements\`:
 - **Felling.** Lumberjacks cut every connected log while standing at the bottom of the tree.
 - **Mining pits.** Villagers can only step up 1 block. In a deep pit they rely on the hop above, which is
   why the default depth is 6 layers.
-- **One area per worker.** A worker with an axe and a hoe uses the same area for both. Named areas
-  (a forest, a farm, a mine) come with Phase 3.
+- **Sleeping.** Workers only rest if they have a home bed. Without one they keep working at night.
 - **Villagers with a job** (librarian, farmer, ...) may briefly swap the tool for a trade item
   when a player stands nearby. The plugin puts the tool back. Unemployed villagers avoid this.
 - Workers only run while a player is nearby (the chunk is loaded).
@@ -178,5 +223,5 @@ cd C:\path\to\CraftBots\settlements
 .\gradlew.bat build
 ```
 
-The new jar is `build\libs\settlements-0.2.0.jar`. The first build downloads Gradle and the
+The new jar is `build\libs\settlements-0.3.0.jar`. The first build downloads Gradle and the
 Paper API, so it takes a few minutes.

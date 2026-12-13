@@ -24,7 +24,7 @@ import java.util.TreeMap;
 public final class WorkerCommand implements TabExecutor {
 
     private static final List<String> SUBS = List.of(
-            "create", "select", "pos1", "pos2", "chest", "pickup", "unequip", "start", "stop", "status", "list", "remove", "reload");
+            "create", "select", "pos1", "pos2", "chest", "pickup", "join", "assign", "unassign", "home", "workstation", "unequip", "start", "stop", "status", "list", "remove", "reload");
 
     private final SettlementsPlugin plugin;
 
@@ -60,8 +60,13 @@ public final class WorkerCommand implements TabExecutor {
             case "create" -> create(p, args);
             case "select" -> select(p, args);
             case "pos1", "pos2" -> pos(p, sub.equals("pos1"));
-            case "chest" -> chest(p, false);
-            case "pickup" -> chest(p, true);
+            case "chest" -> chest(p, false, args);
+            case "pickup" -> chest(p, true, args);
+            case "join" -> join(p, args);
+            case "assign" -> assign(p, args, true);
+            case "unassign" -> assign(p, args, false);
+            case "home" -> place(p, true);
+            case "workstation" -> place(p, false);
             case "unequip" -> unequip(p);
             case "start" -> startStop(p, true);
             case "stop" -> startStop(p, false);
@@ -90,6 +95,8 @@ public final class WorkerCommand implements TabExecutor {
             return;
         }
         w = plugin.registry().add(v.getUniqueId(), name, p.getUniqueId());
+        Settlement home = plugin.settlements().at(v.getLocation());
+        if (home != null) w.settlement = home.name;
         plugin.select(p, w);
         plugin.brain().setState(v, w, w.state);
         ok(p, "Created " + name + ". Give it a tool or chest: sneak + right-click it while holding one.");
@@ -136,12 +143,24 @@ public final class WorkerCommand implements TabExecutor {
         }
     }
 
-    private void chest(Player p, boolean pickup) {
+    private void chest(Player p, boolean pickup, String[] args) {
         Worker w = selected(p);
         if (w == null) return;
-        Block b = p.getTargetBlockExact(6);
+        Block b;
+        if (args.length > 1) {
+            Settlement s = plugin.settlements().get(w.settlement);
+            Location l = s == null ? null : s.storage(args[1]);
+            if (l == null) {
+                err(p, w.settlement == null ? w.name + " isn't in a settlement. Use /worker join first, or look at a chest."
+                        : "No storage called " + args[1] + " in " + w.settlement + ".");
+                return;
+            }
+            b = l.getBlock();
+        } else {
+            b = p.getTargetBlockExact(6);
+        }
         if (b == null || !(b.getState() instanceof Container)) {
-            err(p, "Look at a chest or barrel (within 6 blocks).");
+            err(p, "Look at a chest or barrel (within 6 blocks), or name a settlement storage.");
             return;
         }
         if (pickup) {
@@ -153,6 +172,83 @@ public final class WorkerCommand implements TabExecutor {
             ok(p, w.name + " will deliver to the " + Items.pretty(b.getType()) + " at " + Items.xyz(b) + ".");
         }
         w.rescan();
+        plugin.registry().markDirty();
+    }
+
+    private void join(Player p, String[] args) {
+        Worker w = selected(p);
+        if (w == null) return;
+        Settlement s;
+        if (args.length > 1) {
+            s = plugin.settlements().get(args[1]);
+        } else {
+            s = Bukkit.getEntity(w.id) instanceof Villager v ? plugin.settlements().at(v.getLocation()) : null;
+        }
+        if (s == null) {
+            err(p, args.length > 1 ? "No settlement called " + args[1] + "." : w.name + " isn't standing in a settlement. Name one: /worker join <settlement>");
+            return;
+        }
+        if (!s.name.equalsIgnoreCase(w.settlement)) w.zones.clear();
+        w.settlement = s.name;
+        w.rescan();
+        plugin.registry().markDirty();
+        ok(p, w.name + " now belongs to " + s.name + ".");
+    }
+
+    private void assign(Player p, String[] args, boolean add) {
+        Worker w = selected(p);
+        if (w == null) return;
+        if (args.length < 2) {
+            err(p, "Usage: /worker " + (add ? "assign" : "unassign") + " <zone name>");
+            return;
+        }
+        Settlement s = plugin.settlements().get(w.settlement);
+        if (s == null) {
+            err(p, w.name + " isn't in a settlement. Use /worker join first.");
+            return;
+        }
+        Settlement.Zone z = s.zone(args[1]);
+        if (z == null) {
+            err(p, "No zone called " + args[1] + " in " + s.name + ". See /settle info.");
+            return;
+        }
+        if (add) {
+            // One zone per type: a new forest replaces the old forest.
+            w.zones.removeIf(n -> {
+                Settlement.Zone old = s.zone(n);
+                return old == null || old.type() == z.type();
+            });
+            w.zones.add(z.name());
+            ok(p, w.name + " will use " + z.type().name().toLowerCase() + " zone " + z.name() + ".");
+        } else {
+            w.zones.removeIf(n -> n.equalsIgnoreCase(z.name()));
+            ok(p, w.name + " no longer works in " + z.name() + ".");
+        }
+        w.rescan();
+        w.clearTarget();
+        plugin.registry().markDirty();
+    }
+
+    private void place(Player p, boolean home) {
+        Worker w = selected(p);
+        if (w == null) return;
+        Block b = p.getTargetBlockExact(6);
+        if (b == null) {
+            err(p, "Look at a block within 6 blocks.");
+            return;
+        }
+        if (home) {
+            if (!(b.getBlockData() instanceof org.bukkit.block.data.type.Bed bed)) {
+                err(p, "Look at a bed.");
+                return;
+            }
+            if (bed.getPart() == org.bukkit.block.data.type.Bed.Part.FOOT) b = b.getRelative(bed.getFacing());
+            w.home = b.getLocation();
+            ok(p, w.name + "'s home is the bed at " + Items.xyz(b) + ". It will sleep there at night.");
+        } else {
+            w.workstation = b.getLocation();
+            ok(p, w.name + " will wait at " + Items.xyz(b) + " (" + Items.pretty(b.getType()) + ") when it has nothing to do.");
+        }
         plugin.registry().markDirty();
     }
 
@@ -233,6 +329,9 @@ public final class WorkerCommand implements TabExecutor {
         line(p, "Area: " + (w.area == null ? "not set" : w.area.describe()));
         line(p, "Delivers to: " + (w.chest == null ? "not set" : Items.xyz(w.chest.getBlock())));
         if (w.pickup != null) line(p, "Collects from: " + Items.xyz(w.pickup.getBlock()));
+        if (w.settlement != null) line(p, "Settlement: " + w.settlement + (w.zones.isEmpty() ? "" : ", zones: " + String.join(", ", w.zones)));
+        if (w.home != null) line(p, "Home: bed at " + Items.xyz(w.home.getBlock()));
+        if (w.workstation != null) line(p, "Workstation: " + Items.xyz(w.workstation.getBlock()));
         if (!w.lastReport.isEmpty()) line(p, "Last report: " + w.lastReport);
     }
 
@@ -284,7 +383,8 @@ public final class WorkerCommand implements TabExecutor {
         line(s, "Settlements - villager workers. Sneak + right-click a villager to give it items:");
         line(s, " axe = cut trees, saplings = replant, hoe = harvest crops, seeds = plant/till,");
         line(s, " pickaxe = mine, shovel = dig, chest = carry items from /worker pickup to /worker chest");
-        line(s, "/worker pos1, pos2 (work area), chest (delivery), pickup (courier source)");
+        line(s, "/worker join [settlement], assign <zone>, chest [storage], pickup [storage], home (bed), workstation");
+        line(s, "/worker pos1, pos2 (an area of its own, if it has no zone)");
         line(s, "/worker start | stop | status | list | select | unequip | remove");
         line(s, "Sneak + right-click with an empty hand takes a tool back.");
     }
@@ -306,6 +406,15 @@ public final class WorkerCommand implements TabExecutor {
         List<String> out = new ArrayList<>();
         if (args.length == 1) {
             for (String s : SUBS) if (s.startsWith(args[0].toLowerCase())) out.add(s);
+        } else if (args.length == 2 && sender instanceof Player p && plugin.selected(p) != null
+                && plugin.settlements().get(plugin.selected(p).settlement) != null
+                && List.of("assign", "unassign", "chest", "pickup").contains(args[0].toLowerCase())) {
+            Settlement s = plugin.settlements().get(plugin.selected(p).settlement);
+            List<String> names = args[0].toLowerCase().endsWith("assign")
+                    ? s.zones.values().stream().map(Settlement.Zone::name).toList() : new ArrayList<>(s.storages.keySet());
+            for (String n : names) if (n.toLowerCase().startsWith(args[1].toLowerCase())) out.add(n);
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("join")) {
+            for (Settlement s : plugin.settlements().all()) if (s.name.toLowerCase().startsWith(args[1].toLowerCase())) out.add(s.name);
         } else if (args.length == 2 && (args[0].equalsIgnoreCase("select") || args[0].equalsIgnoreCase("status"))) {
             for (Worker w : plugin.registry().all()) if (w.name.toLowerCase().startsWith(args[1].toLowerCase())) out.add(w.name);
         }

@@ -64,7 +64,7 @@ public final class DigJob implements Job {
     public Block findTarget(Villager v, Worker w) {
         ItemStack held = toolFor(v);
         if (held == null) return null;
-        WorkArea a = w.area;
+        WorkArea a = w.areaFor(this);
         World world = Bukkit.getWorld(a.world());
         if (world == null || !world.equals(v.getWorld())) return null;
         int top = a.exactMaxY();
@@ -138,7 +138,7 @@ public final class DigJob implements Job {
 
     private boolean diggable(Worker w, Block b, ItemStack held) {
         Material m = b.getType();
-        if (m.isAir() || !mineable.isTagged(m) || !w.area.containsExact(b) || w.skipped.contains(b)) return false;
+        if (m.isAir() || !mineable.isTagged(m) || !w.areaFor(this).containsExact(b) || w.skipped.contains(b)) return false;
         if (m.getHardness() < 0 || m.getHardness() > 10) return false; // bedrock, obsidian and the like
         if (held == null || !Items.is(held, tool) || !b.isPreferredTool(held)) return false; // would drop nothing
         if (w.chest != null && (b.getLocation().equals(w.chest) || b.getLocation().add(0, 1, 0).equals(w.chest))) return false;

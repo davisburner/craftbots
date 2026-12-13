@@ -1,6 +1,7 @@
 package com.craftbots.settlements;
 
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.command.PluginCommand;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -18,14 +19,20 @@ import java.util.logging.Level;
 
 public final class SettlementsPlugin extends JavaPlugin {
 
+    private static SettlementsPlugin instance;
     private WorkerRegistry registry;
+    private SettlementRegistry settlements;
+    private final Map<UUID, Location[]> selections2 = new HashMap<>();
     private EventReporter reporter;
     private WorkerBrain brain;
     private final Map<UUID, UUID> selections = new HashMap<>();
 
     @Override
     public void onEnable() {
+        instance = this;
         saveDefaultConfig();
+        settlements = new SettlementRegistry(this);
+        settlements.load();
         registry = new WorkerRegistry(this);
         reporter = new EventReporter(this);
         brain = new WorkerBrain(this);
@@ -36,6 +43,12 @@ public final class SettlementsPlugin extends JavaPlugin {
         if (pc != null) {
             pc.setExecutor(cmd);
             pc.setTabCompleter(cmd);
+        }
+        SettleCommand settle = new SettleCommand(this);
+        PluginCommand sc = getCommand("settle");
+        if (sc != null) {
+            sc.setExecutor(settle);
+            sc.setTabCompleter(settle);
         }
         getServer().getPluginManager().registerEvents(new EquipListener(this), this);
 
@@ -49,7 +62,10 @@ public final class SettlementsPlugin extends JavaPlugin {
             }
         }, 40L, WorkerBrain.CYCLE_TICKS);
 
-        Bukkit.getScheduler().runTaskTimer(this, registry::saveIfDirty, 200L, 200L);
+        Bukkit.getScheduler().runTaskTimer(this, () -> {
+            registry.saveIfDirty();
+            settlements.saveIfDirty();
+        }, 200L, 200L);
         getLogger().info("Settlements enabled. Sneak + right-click a villager with a tool or chest to hire a worker.");
     }
 
@@ -61,6 +77,24 @@ public final class SettlementsPlugin extends JavaPlugin {
             if (e instanceof Villager v) v.getPathfinder().stopPathfinding();
         }
         registry.save();
+        if (settlements != null) settlements.save();
+    }
+
+    public static SettlementsPlugin instance() {
+        return instance;
+    }
+
+    public SettlementRegistry settlements() {
+        return settlements;
+    }
+
+    /** A player's /settle pos1 and pos2 corners. */
+    public Location[] selection(Player p) {
+        return selections2.computeIfAbsent(p.getUniqueId(), k -> new Location[2]);
+    }
+
+    public void setSelection(Player p, boolean first, Location l) {
+        selection(p)[first ? 0 : 1] = l;
     }
 
     public WorkerRegistry registry() {

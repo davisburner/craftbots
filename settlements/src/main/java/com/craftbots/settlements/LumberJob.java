@@ -48,7 +48,7 @@ public final class LumberJob implements Job {
 
     @Override
     public Block findTarget(Villager v, Worker w) {
-        WorkArea a = w.area;
+        WorkArea a = w.areaFor(this);
         World world = Bukkit.getWorld(a.world());
         if (world == null || !world.equals(v.getWorld())) return null;
         Location here = v.getLocation();
@@ -81,7 +81,7 @@ public final class LumberJob implements Job {
     @Override
     public boolean arrive(Villager v, Worker w) {
         if (!Tag.LOGS.isTagged(w.target.getType())) return false;
-        TreeScan tree = scanTree(w.target, w.area);
+        TreeScan tree = scanTree(w.target, w.areaFor(this));
         if (tree.logs.isEmpty()) return false;
         w.queue.clear();
         w.queue.addAll(tree.logs);
@@ -96,7 +96,7 @@ public final class LumberJob implements Job {
             w.replantSpot = w.target;
             return Step.DONE;
         }
-        if (!Tag.LOGS.isTagged(log.getType()) || !w.area.contains(log)) {
+        if (!Tag.LOGS.isTagged(log.getType()) || !w.areaFor(this).contains(log)) {
             w.queue.pollFirst(); // already gone, or outside the authorized area
             return Step.CONTINUE;
         }

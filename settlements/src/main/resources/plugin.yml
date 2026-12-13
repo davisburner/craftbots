@@ -7,7 +7,11 @@ authors: [CraftBots]
 commands:
   worker:
     description: Manage villager workers.
-    usage: /worker <create|select|pos1|pos2|chest|pickup|unequip|start|stop|status|list|remove>
+    usage: /worker <create|select|join|assign|chest|pickup|home|workstation|start|stop|status|list|unequip|remove>
+    permission: settlements.use
+  settle:
+    description: Found and manage settlements, zones and storage.
+    usage: /settle <create|pos1|pos2|zone|storage|info|stock|list|remove>
     permission: settlements.use
 permissions:
   settlements.use:
