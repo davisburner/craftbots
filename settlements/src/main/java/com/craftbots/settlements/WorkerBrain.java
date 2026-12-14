@@ -260,6 +260,21 @@ public final class WorkerBrain {
         }
     }
 
+    /** Tools it is missing for jobs it had (shown in /settle info), or null. */
+    public String wants(Worker w) {
+        if (!(Bukkit.getEntity(w.id) instanceof Villager v)) return null;
+        List<String> out = new ArrayList<>();
+        for (String id : w.skills) {
+            Job j = job(id);
+            if (j == null || j.toolTag() == null || hasTool(v, j)) continue;
+            String t = j.toolTag() == org.bukkit.Tag.ITEMS_AXES ? "axe" : j.toolTag() == org.bukkit.Tag.ITEMS_HOES ? "hoe"
+                    : j.toolTag() == org.bukkit.Tag.ITEMS_PICKAXES ? "pickaxe" : j.toolTag() == org.bukkit.Tag.ITEMS_SHOVELS ? "shovel" : j.id();
+            if (!out.contains(t)) out.add(t);
+        }
+        if (out.isEmpty() && equippedJobs(v).isEmpty()) out.add("a tool, chest, crafting table, furnace or brick");
+        return out.isEmpty() ? null : String.join(", ", out);
+    }
+
     /** What this worker should fetch from storage before working. */
     private List<SupplyJob.Want> supplyNeeds(Villager v, Worker w, List<Job> equipped) {
         List<SupplyJob.Want> out = new ArrayList<>();

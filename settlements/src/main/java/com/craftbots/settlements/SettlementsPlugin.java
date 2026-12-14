@@ -23,6 +23,11 @@ public final class SettlementsPlugin extends JavaPlugin {
     private WorkerRegistry registry;
     private SettlementRegistry settlements;
     private Blueprints blueprints;
+    private EquipListener equipListener;
+
+    public EquipListener equipListener() {
+        return equipListener;
+    }
     private SettleCommand settleCommand;
     private final Map<UUID, Location[]> selections2 = new HashMap<>();
     private EventReporter reporter;
@@ -54,7 +59,8 @@ public final class SettlementsPlugin extends JavaPlugin {
             sc.setExecutor(settle);
             sc.setTabCompleter(settle);
         }
-        getServer().getPluginManager().registerEvents(new EquipListener(this), this);
+        equipListener = new EquipListener(this);
+        getServer().getPluginManager().registerEvents(equipListener, this);
         getServer().getPluginManager().registerEvents(new WandListener(this), this);
 
         Bukkit.getScheduler().runTaskTimer(this, () -> {

@@ -24,7 +24,7 @@ import java.util.TreeMap;
 public final class WorkerCommand implements TabExecutor {
 
     private static final List<String> SUBS = List.of(
-            "create", "select", "pos1", "pos2", "chest", "pickup", "join", "assign", "unassign", "area", "home", "workstation", "unequip", "start", "stop", "status", "list", "remove", "reload");
+            "create", "select", "pos1", "pos2", "chest", "pickup", "join", "assign", "unassign", "area", "home", "workstation", "equip", "unequip", "start", "stop", "status", "list", "remove", "reload");
 
     private final SettlementsPlugin plugin;
 
@@ -69,6 +69,7 @@ public final class WorkerCommand implements TabExecutor {
             case "unassign" -> assign(p, args, false);
             case "home" -> place(p, true);
             case "workstation" -> place(p, false);
+            case "equip" -> equip(p, args);
             case "unequip" -> unequip(p);
             case "start" -> startStop(p, true);
             case "stop" -> startStop(p, false);
@@ -274,6 +275,31 @@ public final class WorkerCommand implements TabExecutor {
         plugin.registry().markDirty();
     }
 
+    /** Same as sneak + right-clicking a worker with the held item (bots can't sneak). */
+    private void equip(Player p, String[] args) {
+        Villager v = null;
+        if (args.length > 1) {
+            Worker w = plugin.registry().byName(args[1]);
+            if (w == null) {
+                err(p, "No worker called " + args[1] + ".");
+                return;
+            }
+            if (!(Bukkit.getEntity(w.id) instanceof Villager vv) || vv.getWorld() != p.getWorld()
+                    || vv.getLocation().distanceSquared(p.getLocation()) > 6 * 6) {
+                err(p, w.name + " must be within 6 blocks of you.");
+                return;
+            }
+            v = vv;
+        } else {
+            v = lookedAtVillager(p);
+            if (v == null) {
+                err(p, "Usage: /worker equip <worker>  (or look at a villager). Gives it the item in your hand.");
+                return;
+            }
+        }
+        plugin.equipListener().give(p, v);
+    }
+
     private void unequip(Player p) {
         Worker w = selected(p);
         if (w == null) return;
@@ -410,6 +436,7 @@ public final class WorkerCommand implements TabExecutor {
         line(s, " pickaxe = mine, shovel = dig, chest = carry items from /worker pickup to /worker chest");
         line(s, "/worker join [settlement], assign <zone>, chest [storage], pickup [storage], home (bed), workstation");
         line(s, "/worker pos1, pos2 (an area of its own, if it has no zone)");
+        line(s, "/worker equip <worker>  - give it the item in your hand (same as sneak + right-click)");
         line(s, "/worker start | stop | status | list | select | unequip | remove");
         line(s, "Sneak + right-click with an empty hand takes a tool back.");
     }

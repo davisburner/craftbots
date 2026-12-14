@@ -192,8 +192,10 @@ public final class SettleCommand implements TabExecutor {
         List<Worker> workers = workersOf(s);
         if (workers.isEmpty()) line(sender, "Workers: none");
         for (Worker w : workers) {
+            String wants = plugin.brain().wants(w);
             line(sender, "Worker " + w.name + " - " + w.state.label + (w.enabled ? "" : " (stopped)")
-                    + (w.zones.isEmpty() ? "" : ", zones: " + String.join(", ", w.zones)));
+                    + (w.zones.isEmpty() ? "" : ", zones: " + String.join(", ", w.zones))
+                    + (wants == null ? "" : ", wants: " + wants));
         }
     }
 

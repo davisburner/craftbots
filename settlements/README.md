@@ -5,7 +5,7 @@ them decide which jobs** (like the old Clay Soldiers mod). Give one an axe and i
 trees; add saplings and it replants; give it a hoe and seeds and it farms too. No AI model
 is involved yet. It's plain game logic.
 
-The ready-to-use plugin file is `dist/settlements-0.6.0.jar`. You don't have to
+The ready-to-use plugin file is `dist/settlements-0.6.1.jar`. You don't have to
 build anything to try it.
 
 ---
@@ -51,7 +51,7 @@ It stops right away and creates `eula.txt`. Open that file in Notepad, change
 ```powershell
 cd C:\path\to\CraftBots\settlements\run
 mkdir plugins -Force
-copy ..\dist\settlements-0.6.0.jar plugins\
+copy ..\dist\settlements-0.6.1.jar plugins\
 java -Xmx4G -jar paper.jar --nogui
 ```
 
@@ -91,6 +91,8 @@ Sneak (Shift) + right-click a villager while holding the item.
   in between, swapping tools in its hand. Its name tag shows what it's doing.
 - A tool goes in its hand if the hand is free, otherwise into its 8-slot inventory.
 - Workers only accept tools, saplings, seeds, chests, crafting tables and furnaces, and only pick up items their jobs use.
+- `/worker equip <worker>` does the same as sneak + right-click with the item in your hand
+  (for bots or anyone who'd rather type). The worker must be within 6 blocks.
 - They keep up to 16 saplings and 16 of each seed for planting. Everything else goes to the chest.
 - Tools wear out. When one breaks, the worker tells you in chat and keeps doing its other jobs.
   If a matching tool is in storage, it walks over and takes it (Part E).
@@ -377,5 +379,5 @@ cd C:\path\to\CraftBots\settlements
 .\gradlew.bat build
 ```
 
-The new jar is `build\libs\settlements-0.6.0.jar`. The first build downloads Gradle and the
+The new jar is `build\libs\settlements-0.6.1.jar`. The first build downloads Gradle and the
 Paper API, so it takes a few minutes.

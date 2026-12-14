@@ -58,6 +58,20 @@ public final class EquipListener implements Listener {
         }
 
         event.setCancelled(true);
+        give(p, v);
+    }
+
+    /**
+     * Hand the item in the player's main hand to this villager (hiring it if the item unlocks
+     * a job). Used by sneak + right-click and by /worker equip, so bots that can't sneak can do it too.
+     */
+    public void give(Player p, Villager v) {
+        ItemStack held = p.getInventory().getItemInMainHand();
+        Worker w = plugin.registry().get(v.getUniqueId());
+        if (Items.isEmpty(held) || !Items.isWorkerItem(held.getType())) {
+            p.sendMessage(Component.text("Hold a tool, saplings, seeds, a chest, a crafting table, a furnace or a brick.", NamedTextColor.RED));
+            return;
+        }
         boolean unlocksJob = Items.isJobItem(held.getType());
         if (w == null) {
             if (!unlocksJob) {
