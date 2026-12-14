@@ -25,12 +25,21 @@ This folder is [MINDcraft](https://github.com/mindcraft-bots/mindcraft) (develop
    ```
    It should end with `patch-package finished` and no errors.
 4. **Server**: in `server.properties` on Akliz set `online-mode=false` and `white-list=true`, restart, then in the console `whitelist add CraftBot` (plus you and your friends). Minecraft **1.21.4 or 1.21.6** is safest.
-5. Optional: in `settings.js`, set `"only_chat_with": ["YourName"]` so the bot only takes orders from you.
+5. **Server addresses**: create `server.local.json` in this folder (it's gitignored):
+   ```
+   { "use": "akliz",
+     "servers": {
+       "akliz": { "host": "your.server.ip", "port": 12345 },
+       "local": { "host": "localhost", "port": 25565 } } }
+   ```
+   A test server needs `online-mode=false` too, or the bot can't log in.
+6. Optional: in `settings.js`, set `"only_chat_with": ["YourName"]` so the bot only takes orders from you.
 
 ## Run
 
 1. Make sure Ollama is running (it starts with Windows by default; look for its tray icon).
-2. In this folder: `node main.js`
+2. Double-click `start-akliz.bat` (hosted server) or `start-local.bat` (your own test server).
+   Or in this folder: `node main.js` (uses the `"use"` entry in `server.local.json`).
 3. A browser tab opens at http://localhost:8080 (the MindServer UI). The bot joins the server and says hello.
 
 Then talk to it in Minecraft chat in plain English, e.g. "CraftBot, collect 32 oak logs", "come here", "put everything in storage".

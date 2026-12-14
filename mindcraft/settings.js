@@ -62,12 +62,24 @@ const settings = {
     "log_all_prompts": false, // log ALL prompts to file
 };
 
-// CraftBots: put your server's address in mindcraft/server.local.json, e.g.
-// { "host": "your.server.ip", "port": 25565 }
-// That file is gitignored, so the address never ends up on GitHub.
+// CraftBots: server addresses live in mindcraft/server.local.json (gitignored, so they never reach GitHub).
+// Either one server:   { "host": "your.server.ip", "port": 25565 }
+// or several to pick from:
+//   { "use": "akliz", "servers": { "akliz": { "host": "...", "port": 12345 }, "local": { "host": "localhost", "port": 25565 } } }
+// start-local.bat / start-akliz.bat pick one by setting CRAFTBOT_SERVER.
 try {
     const local = JSON.parse(fs.readFileSync(new URL('./server.local.json', import.meta.url), 'utf8'));
-    Object.assign(settings, local);
-} catch { /* no local file: use the values above */ }
+    if (local.servers) {
+        const pick = process.env.CRAFTBOT_SERVER || local.use || Object.keys(local.servers)[0];
+        const chosen = local.servers[pick];
+        if (!chosen) throw new Error(`server.local.json has no server called "${pick}"`);
+        Object.assign(settings, chosen);
+        console.log(`CraftBots: connecting to "${pick}" (${settings.host}:${settings.port})`);
+    } else {
+        Object.assign(settings, local);
+    }
+} catch (e) {
+    if (e.code !== 'ENOENT') console.error('CraftBots: problem reading server.local.json:', e.message);
+}
 
 export default settings;
