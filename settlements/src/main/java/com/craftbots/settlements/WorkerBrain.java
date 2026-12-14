@@ -355,7 +355,8 @@ public final class WorkerBrain {
             for (Job j : jobs) if (j.toolTag() != null && j.toolTag().isTagged(m)) return Integer.MAX_VALUE;
             return 0;
         }
-        int k = 0;
+        // Never hand in the item that gives it a job (chest, crafting table, furnace).
+        int k = Items.isJobItem(m) ? 1 : 0;
         for (Job j : equippedJobs(v)) k = Math.max(k, j.keepFor(w, plugin, m));
         return k;
     }

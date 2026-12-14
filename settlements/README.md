@@ -5,7 +5,7 @@ them decide which jobs** (like the old Clay Soldiers mod). Give one an axe and i
 trees; add saplings and it replants; give it a hoe and seeds and it farms too. No AI model
 is involved yet. It's plain game logic.
 
-The ready-to-use plugin file is `dist/settlements-0.5.1.jar`. You don't have to
+The ready-to-use plugin file is `dist/settlements-0.5.2.jar`. You don't have to
 build anything to try it.
 
 ---
@@ -51,7 +51,7 @@ It stops right away and creates `eula.txt`. Open that file in Notepad, change
 ```powershell
 cd C:\path\to\CraftBots\settlements\run
 mkdir plugins -Force
-copy ..\dist\settlements-0.5.1.jar plugins\
+copy ..\dist\settlements-0.5.2.jar plugins\
 java -Xmx4G -jar paper.jar --nogui
 ```
 
@@ -332,5 +332,5 @@ cd C:\path\to\CraftBots\settlements
 .\gradlew.bat build
 ```
 
-The new jar is `build\libs\settlements-0.5.1.jar`. The first build downloads Gradle and the
+The new jar is `build\libs\settlements-0.5.2.jar`. The first build downloads Gradle and the
 Paper API, so it takes a few minutes.
