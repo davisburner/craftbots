@@ -102,15 +102,16 @@ public final class WorkerBrain {
             setState(v, w, WorkerState.IDLE);
             return;
         }
+        findHome(v, w);
         if (w.home != null && isNight(v) && plugin.getConfig().getBoolean("rest-at-night", true)) {
             rest(v, w);
             return;
         }
         if (w.state == WorkerState.RESTING) setState(v, w, WorkerState.IDLE);
-        if (w.chest == null) {
+        if (deliveryFor(w) == null) {
             setState(v, w, WorkerState.UNASSIGNED);
             plugin.reporter().report(w, Kind.PROBLEM, "NOT_ASSIGNED",
-                    "I need a chest to deliver to. Look at one and type /worker chest.", v.getLocation());
+                    "I need a chest to deliver to. Look at one and type /worker chest, or register a warehouse.", v.getLocation());
             return;
         }
         if (v.isSleeping()) v.wakeup();
@@ -250,13 +251,100 @@ public final class WorkerBrain {
         setState(v, w, WorkerState.IDLE);
         plugin.reporter().report(w, Kind.TASK_COMPLETE, "AREA_CLEARED",
                 "Nothing to do right now. I'll keep checking.", v.getLocation());
-        // Wait at the workstation instead of wandering.
-        if (w.workstation != null && w.workstation.getWorld() == v.getWorld()
-                && !isNear(v, w.workstation.getBlock(), 2.5, 2.5)) {
+        // Wait at the workstation (or its workplace, or the town hall) instead of wandering.
+        Location wait = idleSpot(w);
+        if (wait != null && wait.getWorld() == v.getWorld() && !isNear(v, wait.getBlock(), 2.5, 2.5)) {
             w.phaseCycles++;
-            Location dest = standSpotNear(w.workstation.getBlock());
-            if (dest == null) dest = w.workstation.clone().add(0.5, 1, 0.5);
+            Location dest = standSpotNear(wait.getBlock());
+            if (dest == null) dest = wait.clone().add(0.5, 1, 0.5);
             if (move(v, w, dest) == Move.GAVE_UP || w.phaseCycles > TRAVEL_TIMEOUT) w.resetMovement();
+        }
+    }
+
+    // ------------------------------------------------------------------ buildings (Phase 7)
+
+    /** The building whose zone this worker works in (lumberyard or farm), for the given job or any. */
+    public Building workplace(Worker w, Job job) {
+        Settlement s = plugin.settlements().get(w.settlement);
+        if (s == null) return null;
+        ZoneType want = job == null ? null : ZoneType.forJob(job.id());
+        for (String zn : w.zones) {
+            Settlement.Zone z = s.zone(zn);
+            if (z == null || (want != null && z.type() != want)) continue;
+            Building b = s.buildingForZone(z.name());
+            if (b != null) return b;
+        }
+        return null;
+    }
+
+    /**
+     * Where this worker delivers: its own chest if it has one, else a chest in the lumberyard
+     * or farm linked to its zone, else a warehouse chest with room. Null if none.
+     */
+    public Location deliveryFor(Worker w) {
+        if (w.chest != null) return w.chest;
+        Settlement s = plugin.settlements().get(w.settlement);
+        if (s == null) return null;
+        Location here = Bukkit.getEntity(w.id) instanceof Villager v ? v.getLocation() : null;
+        if (!(w.job instanceof CourierJob)) {
+            Building wp = workplace(w, w.job);
+            if (wp != null) {
+                Block c = nearestWithRoom(wp.containers(), here);
+                if (c != null) return c.getLocation();
+            }
+        }
+        List<Block> all = new ArrayList<>();
+        for (Building b : s.buildings(BuildingType.WAREHOUSE)) all.addAll(b.containers());
+        Block c = nearestWithRoom(all, here);
+        return c == null ? null : c.getLocation();
+    }
+
+    private static Block nearestWithRoom(List<Block> blocks, Location here) {
+        Block best = null;
+        double bestD = Double.MAX_VALUE;
+        for (Block b : blocks) {
+            Inventory inv = Storage.inv(b);
+            if (inv == null || inv.firstEmpty() == -1) continue;
+            double d = here == null || here.getWorld() != b.getWorld() ? 0 : b.getLocation().distanceSquared(here);
+            if (d < bestD) {
+                bestD = d;
+                best = b;
+            }
+        }
+        return best;
+    }
+
+    /** Where to wait when idle: workstation, else its lumberyard/farm, else the town hall. */
+    private Location idleSpot(Worker w) {
+        if (w.workstation != null) return w.workstation;
+        Building wp = workplace(w, null);
+        Settlement s = plugin.settlements().get(w.settlement);
+        if (wp == null && s != null && !s.buildings(BuildingType.TOWNHALL).isEmpty()) wp = s.buildings(BuildingType.TOWNHALL).get(0);
+        if (wp == null) return null;
+        org.bukkit.World world = Bukkit.getWorld(wp.box.world());
+        return world == null ? null : wp.gatherPoint(world);
+    }
+
+    /** Give a worker without a bed a free bed in one of the settlement's houses. */
+    private void findHome(Villager v, Worker w) {
+        if (w.home != null && org.bukkit.Tag.BEDS.isTagged(w.home.getBlock().getType())) return;
+        long now = System.currentTimeMillis();
+        if (now < w.nextScan.getOrDefault("home", 0L)) return;
+        w.nextScan.put("home", now + 20_000L);
+        Settlement s = plugin.settlements().get(w.settlement);
+        if (s == null) return;
+        java.util.Set<Block> taken = new java.util.HashSet<>();
+        for (Worker o : plugin.registry().all()) if (o != w && o.home != null) taken.add(o.home.getBlock());
+        for (Building house : s.buildings(BuildingType.HOUSE)) {
+            for (Block bed : house.beds()) {
+                if (taken.contains(bed)) continue;
+                boolean hadHome = w.home != null;
+                w.home = bed.getLocation();
+                plugin.registry().markDirty();
+                plugin.reporter().report(w, Kind.INFO, "MOVED_IN", (hadHome ? "My old bed is gone, so I moved" : "I moved")
+                        + " into " + house.name + " (bed at " + Items.xyz(bed) + ").", bed.getLocation());
+                return;
+            }
         }
     }
 
@@ -524,7 +612,12 @@ public final class WorkerBrain {
     // ------------------------------------------------------------------ hauling and depositing
 
     private void doHaul(Villager v, Worker w) {
-        Block chest = w.chest.getBlock();
+        Location to = deliveryFor(w);
+        if (to == null) {
+            block(v, w, "STORAGE_FULL", "There's no chest with room to deliver to.");
+            return;
+        }
+        Block chest = to.getBlock();
         if (!(chest.getState() instanceof Container)) {
             block(v, w, "STORAGE_MISSING", "My chest at " + Items.xyz(chest) + " is gone. Set a new one with /worker chest.");
             return;
@@ -543,7 +636,12 @@ public final class WorkerBrain {
     }
 
     private void doDeposit(Villager v, Worker w) {
-        Block block = w.chest.getBlock();
+        Location to = deliveryFor(w);
+        if (to == null) {
+            block(v, w, "STORAGE_FULL", "There's no chest with room to deliver to.");
+            return;
+        }
+        Block block = to.getBlock();
         if (!(block.getState() instanceof Container container)) {
             block(v, w, "STORAGE_MISSING", "My chest at " + Items.xyz(block) + " is gone. Set a new one with /worker chest.");
             return;

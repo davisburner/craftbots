@@ -27,7 +27,10 @@ public final class Storage {
     public static List<Block> sources(Worker w) {
         List<Location> locs = new ArrayList<>();
         Settlement s = SettlementsPlugin.instance().settlements().get(w.settlement);
-        if (s != null) locs.addAll(s.storages.values());
+        if (s != null) {
+            locs.addAll(s.storages.values());
+            locs.addAll(buildingContainers(s));
+        }
         if (w.chest != null) locs.add(w.chest);
         if (w.pickup != null) locs.add(w.pickup);
         return loaded(locs);
@@ -36,8 +39,19 @@ public final class Storage {
     /** Settlement storage only (plus the given extra chests). */
     public static List<Block> settlementSources(Settlement s, Location... extra) {
         List<Location> locs = new ArrayList<>(s.storages.values());
+        locs.addAll(buildingContainers(s));
         for (Location l : extra) if (l != null) locs.add(l);
         return loaded(locs);
+    }
+
+    /** Chests in the settlement's buildings, except houses (those belong to the residents). */
+    public static List<Location> buildingContainers(Settlement s) {
+        List<Location> out = new ArrayList<>();
+        for (Building b : s.buildings.values()) {
+            if (b.type == BuildingType.HOUSE) continue;
+            for (Block c : b.containers()) out.add(c.getLocation());
+        }
+        return out;
     }
 
     private static List<Block> loaded(List<Location> locs) {

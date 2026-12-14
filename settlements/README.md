@@ -5,7 +5,7 @@ them decide which jobs** (like the old Clay Soldiers mod). Give one an axe and i
 trees; add saplings and it replants; give it a hoe and seeds and it farms too. No AI model
 is involved yet. It's plain game logic.
 
-The ready-to-use plugin file is `dist/settlements-0.6.1.jar`. You don't have to
+The ready-to-use plugin file is `dist/settlements-0.7.0.jar`. You don't have to
 build anything to try it.
 
 ---
@@ -51,7 +51,7 @@ It stops right away and creates `eula.txt`. Open that file in Notepad, change
 ```powershell
 cd C:\path\to\CraftBots\settlements\run
 mkdir plugins -Force
-copy ..\dist\settlements-0.6.1.jar plugins\
+copy ..\dist\settlements-0.7.0.jar plugins\
 java -Xmx4G -jar paper.jar --nogui
 ```
 
@@ -303,6 +303,37 @@ the right way after turning.
 - If you break part of an unfinished building, the builder puts it back; it works from
   what's actually in the world.
 
+## Part G: Functional buildings (Phase 7)
+
+A building is a box you mark inside your settlement and give a type. What's inside
+the box (beds, chests, tables, furnaces, a bell) decides what workers do there.
+
+1. Mark two opposite corners of the building with the wand (left and right click),
+   or with `/worker pos1` and `/worker pos2`. Include the floor and the roof.
+2. `/settle building add <name> <type>`. Types:
+   - `house`: workers without a bed move into its free beds and sleep there.
+   - `warehouse`: its chests become the delivery chests for every worker that has
+     no chest set. Full chests are skipped.
+   - `workshop`: crafters and smelters without their own workstation use its
+     crafting tables and furnaces (smelters share the furnaces).
+   - `lumberyard` or `farm`: link it to a zone with
+     `/settle building link <name> <zone>`. Gatherers in that zone drop off in
+     its chests, and couriers carry the goods to the warehouse.
+   - `townhall`: idle workers with no workstation gather near its bell.
+3. `/settle buildings` lists them with what's inside. `/settle info` also shows
+   housing (beds, workers, and how many have no bed).
+4. Other commands: `/settle building remove <name>`, `/settle building type <name> <type>`.
+5. Builders can register a building for you: `/settle build <blueprint> <type>`
+   registers it when the build finishes.
+
+## Phase 7 checks
+- [ ] Build a small house with 2 beds, register it as `house`: 2 workers with no bed report "moved in" and sleep there at night.
+- [ ] Register a warehouse with a chest and remove a worker's chest: it delivers to the warehouse.
+- [ ] Register a workshop with a crafting table and a furnace. Order `oak_planks 16` and `iron_ingot 4` (put raw iron and coal in storage): the crafter and smelter work there.
+- [ ] Register a lumberyard with a chest, link it to the forest zone: the lumberjack drops logs there, and a courier (chest item, no pickup set) carries them to the warehouse.
+- [ ] Register a town hall with a bell: idle workers walk over to it.
+- [ ] `/settle build hut house`: when it's finished, `/settle buildings` lists it as a house.
+
 ## Phase 6 checks
 
 - [ ] Save a small building as a blueprint; `/settle blueprint info` lists its materials
@@ -379,5 +410,5 @@ cd C:\path\to\CraftBots\settlements
 .\gradlew.bat build
 ```
 
-The new jar is `build\libs\settlements-0.6.1.jar`. The first build downloads Gradle and the
+The new jar is `build\libs\settlements-0.7.0.jar`. The first build downloads Gradle and the
 Paper API, so it takes a few minutes.

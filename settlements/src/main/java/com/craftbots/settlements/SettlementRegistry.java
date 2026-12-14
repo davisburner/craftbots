@@ -103,6 +103,19 @@ public final class SettlementRegistry {
                         if (m != null && os.getInt(ok) > 0) st.orders.put(m, os.getInt(ok));
                     }
                 }
+                ConfigurationSection bs = s.getConfigurationSection("buildings");
+                if (bs != null) {
+                    for (String bk : bs.getKeys(false)) {
+                        ConfigurationSection b = bs.getConfigurationSection(bk);
+                        if (b == null) continue;
+                        BuildingType type = BuildingType.parse(b.getString("type"));
+                        if (type == null) continue;
+                        Building bd = new Building(b.getString("name", bk), type, new WorkArea(st.world,
+                                b.getInt("minX"), b.getInt("minY"), b.getInt("minZ"), b.getInt("maxX"), b.getInt("maxY"), b.getInt("maxZ")));
+                        bd.zone = b.getString("zone");
+                        st.buildings.put(bd.name.toLowerCase(), bd);
+                    }
+                }
                 st.nextSiteId = s.getInt("next-site-id", 1);
                 ConfigurationSection sts = s.getConfigurationSection("sites");
                 if (sts != null) {
@@ -112,6 +125,7 @@ public final class SettlementRegistry {
                         Site site = new Site(x.getInt("id"), x.getString("blueprint"), st.world,
                                 x.getInt("x"), x.getInt("y"), x.getInt("z"), x.getInt("rotation"));
                         site.done = x.getBoolean("done", false);
+                        site.buildingType = BuildingType.parse(x.getString("building-type"));
                         for (String m : x.getStringList("ordered")) {
                             org.bukkit.Material mm = org.bukkit.Material.matchMaterial(m);
                             if (mm != null) site.ordered.add(mm);
@@ -159,6 +173,18 @@ public final class SettlementRegistry {
             for (Map.Entry<org.bukkit.Material, Integer> e : st.orders.entrySet()) {
                 yml.set(p + "orders." + e.getKey().name(), e.getValue());
             }
+            for (Building b : st.buildings.values()) {
+                String bp = p + "buildings." + b.name.toLowerCase() + ".";
+                yml.set(bp + "name", b.name);
+                yml.set(bp + "type", b.type.name());
+                yml.set(bp + "zone", b.zone);
+                yml.set(bp + "minX", b.box.minX());
+                yml.set(bp + "minY", b.box.minY());
+                yml.set(bp + "minZ", b.box.minZ());
+                yml.set(bp + "maxX", b.box.maxX());
+                yml.set(bp + "maxY", b.box.maxY());
+                yml.set(bp + "maxZ", b.box.maxZ());
+            }
             yml.set(p + "next-site-id", st.nextSiteId);
             for (Site site : st.sites) {
                 String sp = p + "sites." + site.id + ".";
@@ -169,6 +195,7 @@ public final class SettlementRegistry {
                 yml.set(sp + "z", site.minZ);
                 yml.set(sp + "rotation", site.rotation);
                 yml.set(sp + "done", site.done);
+                yml.set(sp + "building-type", site.buildingType == null ? null : site.buildingType.name());
                 if (!site.ordered.isEmpty()) yml.set(sp + "ordered", site.ordered.stream().map(Enum::name).toList());
             }
         }

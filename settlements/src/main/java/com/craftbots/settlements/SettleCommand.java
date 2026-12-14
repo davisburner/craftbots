@@ -22,7 +22,7 @@ import java.util.TreeMap;
 public final class SettleCommand implements TabExecutor {
 
     private static final List<String> SUBS = List.of(
-            "wand", "create", "pos1", "pos2", "zone", "unzone", "storage", "unstorage", "info", "stock", "order", "orders", "blueprint", "build", "sites", "site", "list", "remove");
+            "wand", "create", "pos1", "pos2", "zone", "unzone", "storage", "unstorage", "info", "stock", "order", "orders", "blueprint", "build", "sites", "site", "building", "buildings", "list", "remove");
 
     private final SettlementsPlugin plugin;
 
@@ -42,12 +42,13 @@ public final class SettleCommand implements TabExecutor {
             return true;
         }
         if (!(sender instanceof Player p)) {
-            if (sub.equals("info") || sub.equals("stock") || sub.equals("orders") || sub.equals("sites")) {
+            if (sub.equals("info") || sub.equals("stock") || sub.equals("orders") || sub.equals("sites") || sub.equals("buildings")) {
                 Settlement s = args.length > 1 ? plugin.settlements().get(args[1]) : null;
                 if (s == null) err(sender, "Name a settlement: /settle " + sub + " <name>");
                 else if (sub.equals("info")) info(sender, s);
                 else if (sub.equals("orders")) orders(sender, s);
                 else if (sub.equals("sites")) sites(sender, s);
+                else if (sub.equals("buildings")) buildings(sender, s);
                 else stock(sender, s);
                 return true;
             }
@@ -87,6 +88,11 @@ public final class SettleCommand implements TabExecutor {
                 if (s != null) sites(p, s);
             }
             case "site" -> site(p, args);
+            case "building" -> building(p, args);
+            case "buildings" -> {
+                Settlement s = pick(p, args, 1);
+                if (s != null) buildings(p, s);
+            }
             case "remove" -> remove(p, args);
             default -> help(p);
         }
@@ -184,6 +190,10 @@ public final class SettleCommand implements TabExecutor {
         for (Map.Entry<String, Location> e : s.storages.entrySet()) {
             line(sender, "Storage " + e.getKey() + ": " + Items.xyz(e.getValue().getBlock()));
         }
+        for (Building b : s.buildings.values()) {
+            line(sender, "Building " + b.describe() + " - " + b.contents() + (b.zone == null ? "" : ", zone: " + b.zone));
+        }
+        housing(sender, s);
         if (!s.orders.isEmpty()) {
             List<String> os = new ArrayList<>();
             s.orders.forEach((m, n) -> os.add(n + " " + Items.pretty(m)));
@@ -260,8 +270,16 @@ public final class SettleCommand implements TabExecutor {
 
     private void build(Player p, String[] args) {
         if (args.length < 2) {
-            err(p, "Usage: /settle build <blueprint>  (look at the ground where it should go)");
+            err(p, "Usage: /settle build <blueprint> [house|warehouse|workshop|lumberyard|farm|townhall]  (look at the ground where it should go)");
             return;
+        }
+        BuildingType makeType = null;
+        if (args.length > 2) {
+            makeType = BuildingType.parse(args[2]);
+            if (makeType == null) {
+                err(p, "Building type must be house, warehouse, workshop, lumberyard, farm or townhall.");
+                return;
+            }
         }
         Blueprint bp = plugin.blueprints().get(args[1]);
         if (bp == null) {
@@ -297,6 +315,7 @@ public final class SettleCommand implements TabExecutor {
             }
         }
         Site site = new Site(s.nextSiteId++, bp.name, s.world, minX, minY, minZ, rot);
+        site.buildingType = makeType;
         s.sites.add(site);
         plugin.settlements().markDirty();
         for (Worker w : workersOf(s)) w.nextScan.remove("build");
@@ -409,6 +428,120 @@ public final class SettleCommand implements TabExecutor {
             }
             default -> err(p, "Usage: /settle site <cancel|order> <id>");
         }
+    }
+
+    // ------------------------------------------------------------------ buildings (Phase 7)
+
+    private void building(Player p, String[] args) {
+        String op = args.length > 1 ? args[1].toLowerCase() : "";
+        Settlement s = plugin.settlements().at(p.getLocation());
+        if (s == null) {
+            err(p, "Stand inside the settlement.");
+            return;
+        }
+        switch (op) {
+            case "add" -> {
+                BuildingType type = args.length > 3 ? BuildingType.parse(args[3]) : null;
+                if (args.length < 4 || !args[2].matches("[A-Za-z0-9_-]{1,32}") || type == null) {
+                    err(p, "Usage: /settle building add <name> <house|warehouse|workshop|lumberyard|farm|townhall>  (after pos1 and pos2)");
+                    return;
+                }
+                if (s.building(args[2]) != null) {
+                    err(p, s.name + " already has a building called " + args[2] + ".");
+                    return;
+                }
+                Location[] sel = plugin.selection(p);
+                if (sel[0] == null || sel[1] == null || sel[0].getWorld() != sel[1].getWorld()) {
+                    err(p, "Mark two opposite corners of the building first (/settle pos1, /settle pos2, or the wand), floor to roof.");
+                    return;
+                }
+                WorkArea box = new WorkArea(sel[0].getWorld().getName(),
+                        Math.min(sel[0].getBlockX(), sel[1].getBlockX()), Math.min(sel[0].getBlockY(), sel[1].getBlockY()),
+                        Math.min(sel[0].getBlockZ(), sel[1].getBlockZ()), Math.max(sel[0].getBlockX(), sel[1].getBlockX()),
+                        Math.max(sel[0].getBlockY(), sel[1].getBlockY()), Math.max(sel[0].getBlockZ(), sel[1].getBlockZ()));
+                long vol = (long) (box.maxX() - box.minX() + 1) * (box.maxY() - box.minY() + 1) * (box.maxZ() - box.minZ() + 1);
+                if (vol > plugin.getConfig().getInt("max-blueprint-blocks", 32768)) {
+                    err(p, "That box is too big (" + vol + " blocks).");
+                    return;
+                }
+                if (!s.contains(sel[0]) || !s.contains(sel[1])) {
+                    err(p, "The whole building has to be inside " + s.name + ".");
+                    return;
+                }
+                Building b = new Building(args[2], type, box);
+                s.buildings.put(b.name.toLowerCase(), b);
+                plugin.settlements().markDirty();
+                for (Worker w : workersOf(s)) w.nextScan.clear();
+                ok(p, "Registered " + b.name + " as a " + type.id() + " (" + b.contents() + "): " + type.what + "."
+                        + (type.zoneType() != null ? " Link it to a " + type.zoneType().name().toLowerCase()
+                        + " zone with /settle building link " + b.name + " <zone>." : ""));
+            }
+            case "remove" -> {
+                Building b = args.length > 2 ? s.building(args[2]) : null;
+                if (b == null) {
+                    err(p, "Usage: /settle building remove <name>");
+                    return;
+                }
+                s.buildings.remove(b.name.toLowerCase());
+                plugin.settlements().markDirty();
+                ok(p, "Unregistered " + b.name + ". The blocks stay.");
+            }
+            case "type" -> {
+                Building b = args.length > 2 ? s.building(args[2]) : null;
+                BuildingType type = args.length > 3 ? BuildingType.parse(args[3]) : null;
+                if (b == null || type == null) {
+                    err(p, "Usage: /settle building type <name> <house|warehouse|workshop|lumberyard|farm|townhall>");
+                    return;
+                }
+                b.type = type;
+                if (type.zoneType() == null) b.zone = null;
+                plugin.settlements().markDirty();
+                for (Worker w : workersOf(s)) w.nextScan.clear();
+                ok(p, b.name + " is now a " + type.id() + ": " + type.what + ".");
+            }
+            case "link" -> {
+                Building b = args.length > 2 ? s.building(args[2]) : null;
+                if (b == null || args.length < 4) {
+                    err(p, "Usage: /settle building link <building> <zone>");
+                    return;
+                }
+                if (b.type.zoneType() == null) {
+                    err(p, "Only lumberyards and farms link to zones.");
+                    return;
+                }
+                Settlement.Zone z = s.zone(args[3]);
+                if (z == null || z.type() != b.type.zoneType()) {
+                    err(p, "No " + b.type.zoneType().name().toLowerCase() + " zone called " + args[3] + " in " + s.name + ".");
+                    return;
+                }
+                b.zone = z.name();
+                plugin.settlements().markDirty();
+                ok(p, b.name + " now serves zone " + z.name() + ": workers there drop off in its chests and wait there.");
+            }
+            default -> err(p, "Usage: /settle building <add|remove|type|link> ...");
+        }
+    }
+
+    private void buildings(CommandSender sender, Settlement s) {
+        line(sender, "=== " + s.name + " buildings ===");
+        if (s.buildings.isEmpty()) {
+            line(sender, "None. Mark one with pos1/pos2, then /settle building add <name> <type>.");
+            return;
+        }
+        for (Building b : s.buildings.values()) {
+            line(sender, "Building " + b.describe() + " - " + b.contents() + (b.zone == null ? "" : ", zone: " + b.zone));
+        }
+        housing(sender, s);
+    }
+
+    /** "Housing: 3 beds, 4 workers, 1 without a bed" */
+    private void housing(CommandSender sender, Settlement s) {
+        if (s.buildings(BuildingType.HOUSE).isEmpty()) return;
+        int beds = 0;
+        for (Building b : s.buildings(BuildingType.HOUSE)) beds += b.beds().size();
+        List<Worker> ws = workersOf(s);
+        long homeless = ws.stream().filter(w -> w.home == null || !org.bukkit.Tag.BEDS.isTagged(w.home.getBlock().getType())).count();
+        line(sender, "Housing: " + beds + " beds, " + ws.size() + " workers, " + homeless + " without a bed");
     }
 
     // ------------------------------------------------------------------ orders (Phase 5)
@@ -627,6 +760,8 @@ public final class SettleCommand implements TabExecutor {
         line(s, "/settle blueprint save <name>  - save the building between pos1 and pos2");
         line(s, "/settle build <blueprint>  - place a construction site where you look; builders (brick) build it");
         line(s, "/settle sites | site order <id> | site cancel <id>");
+        line(s, "/settle building add <name> <house|warehouse|workshop|lumberyard|farm|townhall>  - after pos1/pos2");
+        line(s, "/settle building link <name> <zone> | type <name> <type> | remove <name>;  /settle buildings");
         line(s, "/settle info | stock | orders | list | unzone <name> | unstorage <name> | remove");
     }
 
@@ -658,6 +793,14 @@ public final class SettleCommand implements TabExecutor {
             for (String n : List.of("save", "list", "info", "delete")) if (n.startsWith(args[1].toLowerCase())) out.add(n);
         } else if (args.length == 3 && args[0].equalsIgnoreCase("blueprint") && !args[1].equalsIgnoreCase("save")) {
             for (String n : plugin.blueprints().names()) if (n.startsWith(args[2].toLowerCase())) out.add(n);
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("building")) {
+            for (String n : List.of("add", "remove", "type", "link")) if (n.startsWith(args[1].toLowerCase())) out.add(n);
+        } else if ((args.length == 4 && args[0].equalsIgnoreCase("building") && (args[1].equalsIgnoreCase("add") || args[1].equalsIgnoreCase("type")))
+                || (args.length == 3 && args[0].equalsIgnoreCase("build"))) {
+            for (BuildingType t : BuildingType.values()) if (t.id().startsWith(args[args.length - 1].toLowerCase())) out.add(t.id());
+        } else if (args.length == 3 && args[0].equalsIgnoreCase("building") && sender instanceof Player pl) {
+            Settlement s = plugin.settlements().at(pl.getLocation());
+            if (s != null) for (Building b : s.buildings.values()) if (b.name.toLowerCase().startsWith(args[2].toLowerCase())) out.add(b.name);
         } else if (args.length == 2 && args[0].equalsIgnoreCase("site")) {
             for (String n : List.of("order", "cancel")) if (n.startsWith(args[1].toLowerCase())) out.add(n);
         } else if (args.length == 2 && args[0].equalsIgnoreCase("order")) {

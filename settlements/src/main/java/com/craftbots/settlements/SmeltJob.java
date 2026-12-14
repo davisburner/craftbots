@@ -47,7 +47,7 @@ public final class SmeltJob implements Job {
 
     @Override
     public String missing(Villager v, Worker w) {
-        if (furnace(w) == null) return "a furnace as its workstation (look at a furnace and type /worker workstation)";
+        if (furnace(w) == null) return "a furnace: set one as its workstation (look at it and type /worker workstation) or put one in a workshop";
         if (w.pickup == null && plugin.settlements().get(w.settlement) == null)
             return "a pickup chest with things to smelt (/worker pickup), or a settlement with orders";
         return null;
@@ -65,10 +65,25 @@ public final class SmeltJob implements Job {
         return Recipes.fuelRank(m) >= 0 && m != w.smeltInput ? 16 : Integer.MAX_VALUE;
     }
 
-    static Block furnace(Worker w) {
-        if (w.workstation == null || w.workstation.getWorld() == null) return null;
-        Block b = w.workstation.getBlock();
-        return b.getState() instanceof Furnace ? b : null;
+    /** Its workstation furnace, else one of the furnaces in the settlement's workshops (shared out among smelters). */
+    Block furnace(Worker w) {
+        if (w.workstation != null && w.workstation.getWorld() != null) {
+            Block b = w.workstation.getBlock();
+            if (b.getState() instanceof Furnace) return b;
+        }
+        Settlement s = plugin.settlements().get(w.settlement);
+        if (s == null) return null;
+        List<Block> all = new java.util.ArrayList<>();
+        for (Building b : s.buildings(BuildingType.WORKSHOP)) all.addAll(b.furnaces());
+        if (all.isEmpty()) return null;
+        List<Worker> smelters = new java.util.ArrayList<>();
+        for (Worker o : plugin.registry().all()) {
+            if (s.name.equalsIgnoreCase(o.settlement) && o.workstation == null
+                    && org.bukkit.Bukkit.getEntity(o.id) instanceof Villager ov && WorkerBrain.hasItem(ov, Material.FURNACE)) smelters.add(o);
+        }
+        smelters.sort(java.util.Comparator.comparing(o -> o.name));
+        int i = Math.max(0, smelters.indexOf(w));
+        return all.get(i % all.size());
     }
 
     private static FurnaceInventory fi(Block b) {

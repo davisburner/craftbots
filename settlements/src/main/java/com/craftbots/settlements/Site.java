@@ -32,6 +32,8 @@ public final class Site {
     public final int minX, minY, minZ;
     public final int rotation;
     public boolean done;
+    /** Registered as this kind of building when finished (Phase 7), or null. */
+    public BuildingType buildingType;
     /** Orders added by /settle site order, removed again when the site is finished. */
     public final java.util.Set<Material> ordered = new java.util.LinkedHashSet<>();
 

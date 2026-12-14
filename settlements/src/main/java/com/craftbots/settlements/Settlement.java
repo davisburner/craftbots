@@ -30,6 +30,26 @@ public final class Settlement {
     public final java.util.List<Site> sites = new java.util.ArrayList<>();
     public int nextSiteId = 1;
 
+    /** Registered buildings (Phase 7), by lower-case name. */
+    public final Map<String, Building> buildings = new LinkedHashMap<>();
+
+    public Building building(String n) {
+        return n == null ? null : buildings.get(n.toLowerCase());
+    }
+
+    public java.util.List<Building> buildings(BuildingType type) {
+        java.util.List<Building> out = new java.util.ArrayList<>();
+        for (Building b : buildings.values()) if (b.type == type) out.add(b);
+        return out;
+    }
+
+    /** The lumberyard or farm linked to a zone, if any. */
+    public Building buildingForZone(String zoneName) {
+        if (zoneName == null) return null;
+        for (Building b : buildings.values()) if (zoneName.equalsIgnoreCase(b.zone)) return b;
+        return null;
+    }
+
     public Site site(int id) {
         for (Site s : sites) if (s.id == id) return s;
         return null;

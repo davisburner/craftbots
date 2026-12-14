@@ -103,6 +103,16 @@ public final class BuildJob implements Job {
             site.done = true;
             Settlement st = plugin.settlements().get(w.settlement);
             if (st != null) for (Material m : site.ordered) st.orders.remove(m);
+            if (st != null && site.buildingType != null) {
+                // Register the finished building (Phase 7).
+                int[] rs = bp.rotatedSize(site.rotation);
+                String name = site.blueprint + "-" + site.id;
+                Building b = new Building(name, site.buildingType, new WorkArea(site.world, site.minX, site.minY, site.minZ,
+                        site.minX + rs[0] - 1, site.minY + bp.sizeY - 1, site.minZ + rs[1] - 1));
+                st.buildings.put(name.toLowerCase(), b);
+                plugin.reporter().report(w, EventReporter.Kind.INFO, "BUILDING_REGISTERED",
+                        "Registered " + name + " as a " + site.buildingType.id() + ".", v.getLocation());
+            }
             site.ordered.clear();
             plugin.settlements().markDirty();
             w.buildMaterials.clear();

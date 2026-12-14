@@ -37,9 +37,31 @@ public final class CourierJob implements Job {
         return WorkerBrain.hasItem(v, Material.CHEST, Material.BARREL);
     }
 
+    /** Without a pickup chest: the chests of the settlement's lumberyards and farms (Phase 7). */
+    private java.util.List<Block> workplaceChests(Worker w) {
+        java.util.List<Block> out = new java.util.ArrayList<>();
+        Settlement s = plugin.settlements().get(w.settlement);
+        if (s == null || s.buildings(BuildingType.WAREHOUSE).isEmpty()) return out;
+        for (Building b : s.buildings.values()) {
+            if (b.type == BuildingType.LUMBERYARD || b.type == BuildingType.FARM) out.addAll(b.containers());
+        }
+        return out;
+    }
+
+    private static boolean hasGoods(Block b) {
+        if (!(b.getState() instanceof Container c)) return false;
+        for (ItemStack it : c.getInventory().getContents()) {
+            if (!Items.isEmpty(it) && !Items.isTool(it.getType())) return true;
+        }
+        return false;
+    }
+
     @Override
     public String missing(Villager v, Worker w) {
-        if (w.pickup == null) return "a pickup chest (/worker pickup)";
+        if (w.pickup == null) {
+            if (!workplaceChests(w).isEmpty()) return null;
+            return "a pickup chest (/worker pickup), or a warehouse plus a lumberyard or farm with chests";
+        }
         if (w.chest != null && w.pickup.getBlock().equals(w.chest.getBlock())) return "a pickup chest that isn't its delivery chest";
         return null;
     }
@@ -56,6 +78,20 @@ public final class CourierJob implements Job {
 
     @Override
     public Block findTarget(Villager v, Worker w) {
+        if (w.pickup == null) {
+            if (v.getInventory().firstEmpty() == -1) return null;
+            Block best = null;
+            double bestD = Double.MAX_VALUE;
+            for (Block c : workplaceChests(w)) {
+                if (!hasGoods(c)) continue;
+                double d = c.getLocation().distanceSquared(v.getLocation());
+                if (d < bestD) {
+                    bestD = d;
+                    best = c;
+                }
+            }
+            return best;
+        }
         Block b = w.pickup.getBlock();
         if (!(b.getState() instanceof Container c)) return null;
         boolean any = false;

@@ -61,9 +61,27 @@ public final class CraftJob implements Job {
         return 0;
     }
 
-    private static Block station(Worker w) {
+    /** Its workstation crafting table, else the nearest one in a workshop, else its delivery chest. */
+    private Block station(Worker w) {
         if (w.workstation != null && w.workstation.getBlock().getType() == Material.CRAFTING_TABLE) return w.workstation.getBlock();
-        return w.chest == null ? null : w.chest.getBlock();
+        Settlement s = plugin.settlements().get(w.settlement);
+        if (s != null) {
+            org.bukkit.Location here = org.bukkit.Bukkit.getEntity(w.id) instanceof Villager v ? v.getLocation() : null;
+            Block best = null;
+            double bestD = Double.MAX_VALUE;
+            for (Building b : s.buildings(BuildingType.WORKSHOP)) {
+                for (Block t : b.tables()) {
+                    double d = here == null || here.getWorld() != t.getWorld() ? 0 : t.getLocation().distanceSquared(here);
+                    if (d < bestD) {
+                        bestD = d;
+                        best = t;
+                    }
+                }
+            }
+            if (best != null) return best;
+        }
+        org.bukkit.Location to = brain.deliveryFor(w);
+        return to == null ? null : to.getBlock();
     }
 
     private static int canCraft(Villager v, Recipes.CraftPlan plan) {
@@ -128,7 +146,8 @@ public final class CraftJob implements Job {
         if (plan == null) {
             java.util.List<String> stuck = new java.util.ArrayList<>();
             for (Map.Entry<Material, Integer> o : s.orders.entrySet()) {
-                if (stock.getOrDefault(o.getKey(), 0) < o.getValue() && Recipes.craftable(o.getKey())) stuck.add(Items.pretty(o.getKey()));
+                if (stock.getOrDefault(o.getKey(), 0) < o.getValue() && Recipes.craftable(o.getKey())
+                        && Recipes.smeltInputsFor(o.getKey()).isEmpty()) stuck.add(Items.pretty(o.getKey()));
             }
             if (!stuck.isEmpty()) {
                 plugin.reporter().report(w, EventReporter.Kind.PROBLEM, "CANT_CRAFT",
