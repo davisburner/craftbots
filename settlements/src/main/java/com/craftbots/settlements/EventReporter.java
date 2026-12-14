@@ -27,6 +27,25 @@ public final class EventReporter {
 
     private final SettlementsPlugin plugin;
     private final File file;
+    /** Recent reports for /settle api events. */
+    public record Logged(long seq, String settlement, JsonObject json) {}
+    private final java.util.ArrayDeque<Logged> recent = new java.util.ArrayDeque<>();
+    private long seq;
+    private final java.util.Map<String, Long> toManager = new java.util.HashMap<>();
+    /** Finished-task reports worth pushing to the manager; the rest are in /settle api events. */
+    private static final java.util.Set<String> MANAGER_NEWS = java.util.Set.of(
+            "SITE_COMPLETE", "BUILDING_REGISTERED", "MOVED_IN", "TOOL_BROKE");
+    private static final int KEEP = 500;
+
+    public java.util.List<Logged> since(String settlement, long after) {
+        java.util.List<Logged> out = new java.util.ArrayList<>();
+        for (Logged l : recent) if (l.seq() > after && (settlement == null || settlement.equalsIgnoreCase(l.settlement()))) out.add(l);
+        return out;
+    }
+
+    public long lastSeq() {
+        return seq;
+    }
 
     public EventReporter(SettlementsPlugin plugin) {
         this.plugin = plugin;
@@ -55,6 +74,23 @@ public final class EventReporter {
             json.addProperty("x", where.getBlockX());
             json.addProperty("y", where.getBlockY());
             json.addProperty("z", where.getBlockZ());
+        }
+        json.addProperty("seq", ++seq);
+        if (w.settlement != null) json.addProperty("settlement", w.settlement);
+        recent.addLast(new Logged(seq, w.settlement, json));
+        while (recent.size() > KEEP) recent.removeFirst();
+        if (w.settlement != null && (kind == Kind.PROBLEM || MANAGER_NEWS.contains(type))) {
+            Settlement s = plugin.settlements().get(w.settlement);
+            Player m = s == null || s.manager == null ? null : Bukkit.getPlayerExact(s.manager);
+            // The same problem from the same worker goes to the manager at most every 5 minutes.
+            long now = System.currentTimeMillis();
+            String key = w.id + "|" + message;
+            Long last = toManager.get(key);
+            if (m != null && (last == null || now - last > 5 * 60_000L)) {
+                toManager.put(key, now);
+                if (toManager.size() > 1000) toManager.clear();
+                m.sendMessage(Component.text("SETTLE_EVENT " + json));
+            }
         }
         try {
             plugin.getDataFolder().mkdirs();

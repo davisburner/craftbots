@@ -52,6 +52,7 @@ public final class SettlementsPlugin extends JavaPlugin {
             pc.setExecutor(cmd);
             pc.setTabCompleter(cmd);
         }
+        api = new ApiCommand(this);
         SettleCommand settle = new SettleCommand(this);
         settleCommand = settle;
         PluginCommand sc = getCommand("settle");
@@ -135,6 +136,12 @@ public final class SettlementsPlugin extends JavaPlugin {
         if (WorkerBrain.has(v, m -> Tag.ITEMS_SAPLINGS.isTagged(m))) out.add("replant trees");
         if (WorkerBrain.has(v, Items::isSeed)) out.add("plant crops");
         return out.isEmpty() ? "nothing yet" : String.join(", ", out);
+    }
+
+    private ApiCommand api;
+
+    public ApiCommand api() {
+        return api;
     }
 
     public void select(Player p, Worker w) {

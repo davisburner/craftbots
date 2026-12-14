@@ -74,6 +74,7 @@ public final class SettlementRegistry {
                         s.getInt("centerX"), s.getInt("centerZ"), s.getInt("radius", 48));
                 String owner = s.getString("owner");
                 st.owner = owner == null ? null : UUID.fromString(owner);
+                st.manager = s.getString("manager");
                 World world = Bukkit.getWorld(st.world);
                 st.meetingPoint = loc(s.getConfigurationSection("meeting-point"), world);
                 ConfigurationSection zs = s.getConfigurationSection("zones");
@@ -152,6 +153,7 @@ public final class SettlementRegistry {
             yml.set(p + "centerZ", st.centerZ);
             yml.set(p + "radius", st.radius);
             yml.set(p + "owner", st.owner == null ? null : st.owner.toString());
+            yml.set(p + "manager", st.manager);
             putLoc(yml, p + "meeting-point", st.meetingPoint);
             for (Settlement.Zone z : st.zones.values()) {
                 String zp = p + "zones." + z.name().toLowerCase() + ".";

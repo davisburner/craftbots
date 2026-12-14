@@ -11,9 +11,12 @@ commands:
     permission: settlements.use
   settle:
     description: Found and manage settlements, zones and storage.
-    usage: /settle <wand|create|pos1|pos2|zone|storage|info|stock|order|orders|blueprint|build|sites|site|building|buildings|list|remove>
+    usage: /settle <wand|create|pos1|pos2|zone|storage|info|stock|order|orders|blueprint|build|sites|site|building|buildings|list|remove|api|manager>
     permission: settlements.use
 permissions:
   settlements.use:
     description: Create and manage villager workers.
     default: true
+  settlements.admin:
+    description: Use /settle api and /settle manager (for a manager bot).
+    default: op

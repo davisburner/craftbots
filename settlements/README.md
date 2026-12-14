@@ -5,7 +5,7 @@ them decide which jobs** (like the old Clay Soldiers mod). Give one an axe and i
 trees; add saplings and it replants; give it a hoe and seeds and it farms too. No AI model
 is involved yet. It's plain game logic.
 
-The ready-to-use plugin file is `dist/settlements-0.7.0.jar`. You don't have to
+The ready-to-use plugin file is `dist/settlements-0.8.0.jar`. You don't have to
 build anything to try it.
 
 ---
@@ -51,7 +51,7 @@ It stops right away and creates `eula.txt`. Open that file in Notepad, change
 ```powershell
 cd C:\path\to\CraftBots\settlements\run
 mkdir plugins -Force
-copy ..\dist\settlements-0.7.0.jar plugins\
+copy ..\dist\settlements-0.8.0.jar plugins\
 java -Xmx4G -jar paper.jar --nogui
 ```
 
@@ -326,6 +326,35 @@ the box (beds, chests, tables, furnaces, a bell) decides what workers do there.
 5. Builders can register a building for you: `/settle build <blueprint> <type>`
    registers it when the build finishes.
 
+## Part H: Manager bot interface (Phase 4)
+
+This is for CraftBot (or any op player or the console). Players keep using the normal commands.
+
+- `/settle manager <settlement> <player|none>`: that player gets a chat line
+  `SETTLE_EVENT {json}` when a worker in the settlement has a problem, or finishes a site,
+  registers a building or moves into a house. The same problem goes out at most every 5 minutes.
+- `/settle api ...` (operators only). Each reply is one chat line `SETTLE_API {json}` with
+  `"ok": true` or `"ok": false, "error": "..."`. Long replies come as several lines
+  `SETTLE_API_PART i/n <id or -> <chunk>`; join the chunks in order. End any command with
+  `id=<n>` to get `"id": "<n>"` back.
+  - `status <settlement>`: center, radius, bell, zones, storage, buildings (beds, chests,
+    tables, furnaces, bell), workers (state, jobs, hand, items, wants, zones, chests, home,
+    position), housing, orders (have/want), sites (missing materials), stock, and every
+    container with its items.
+  - `events <settlement> [afterSeq]`: the last 500 worker reports. Pass the last `seq` you saw.
+  - `blueprints`: names, sizes and materials.
+  - `zone <s> <name> <forest|farm|mine|dig> x1 y1 z1 x2 y2 z2`, `unzone <s> <name>`
+  - `building <s> add <name> <type> x1 y1 z1 x2 y2 z2 [zone]`, `building <s> remove|type|link ...`
+  - `build <s> <blueprint> x y z <n|e|s|w> [type]`: x y z is the ground block under the
+    middle; the facing is the way a player placing it would look.
+  - `site <s> cancel <id>`, `order <s> <item> <amount>`, `storage <s> add <name> x y z | remove <name>`
+  - `worker <name> assign|unassign <zone> | start | stop | chest|pickup <storage|x y z|none>
+    | home|workstation <x y z|none> | join <settlement> | equip` (equip gives the item in the
+    sender's hand; stand within 6 blocks).
+
+Quick check: as op, type `/settle api status <your settlement>` and `/settle manager <your settlement> <your name>`,
+then order something nobody can make (`/settle order diamond_pickaxe 1`): a `SETTLE_EVENT` line appears. Cancel it with `/settle order diamond_pickaxe 0`.
+
 ## Phase 7 checks
 - [ ] Build a small house with 2 beds, register it as `house`: 2 workers with no bed report "moved in" and sleep there at night.
 - [ ] Register a warehouse with a chest and remove a worker's chest: it delivers to the warehouse.
@@ -410,5 +439,5 @@ cd C:\path\to\CraftBots\settlements
 .\gradlew.bat build
 ```
 
-The new jar is `build\libs\settlements-0.7.0.jar`. The first build downloads Gradle and the
+The new jar is `build\libs\settlements-0.8.0.jar`. The first build downloads Gradle and the
 Paper API, so it takes a few minutes.

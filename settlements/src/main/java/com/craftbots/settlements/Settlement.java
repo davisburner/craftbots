@@ -21,6 +21,7 @@ public final class Settlement {
     public final int centerZ;
     public int radius;
     public UUID owner;
+    public String manager;          // player (usually CraftBot) that gets SETTLE_EVENT lines
     public final Map<String, Zone> zones = new LinkedHashMap<>();
     public final Map<String, Location> storages = new LinkedHashMap<>();
     public Location meetingPoint; // the bell it was founded at, if any

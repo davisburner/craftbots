@@ -65,22 +65,22 @@ public final class EquipListener implements Listener {
      * Hand the item in the player's main hand to this villager (hiring it if the item unlocks
      * a job). Used by sneak + right-click and by /worker equip, so bots that can't sneak can do it too.
      */
-    public void give(Player p, Villager v) {
+    public String give(Player p, Villager v) {
         ItemStack held = p.getInventory().getItemInMainHand();
         Worker w = plugin.registry().get(v.getUniqueId());
         if (Items.isEmpty(held) || !Items.isWorkerItem(held.getType())) {
             p.sendMessage(Component.text("Hold a tool, saplings, seeds, a chest, a crafting table, a furnace or a brick.", NamedTextColor.RED));
-            return;
+            return "Hold a tool, saplings, seeds, a chest, a crafting table, a furnace or a brick.";
         }
         boolean unlocksJob = Items.isJobItem(held.getType());
         if (w == null) {
             if (!unlocksJob) {
                 p.sendMessage(Component.text("Give it a tool, a chest, a crafting table, a furnace or a brick first to make it a worker.", NamedTextColor.YELLOW));
-                return;
+                return "Give it a tool, a chest, a crafting table, a furnace or a brick first to make it a worker.";
             }
             if (!v.isAdult()) {
                 p.sendMessage(Component.text("Baby villagers can't work.", NamedTextColor.RED));
-                return;
+                return "Baby villagers can't work.";
             }
             w = plugin.registry().add(v.getUniqueId(), plugin.registry().nextName(), p.getUniqueId());
             Settlement home = plugin.settlements().at(v.getLocation());
@@ -109,7 +109,7 @@ public final class EquipListener implements Listener {
             given = offer.getAmount() - leftover;
             if (given == 0) {
                 p.sendMessage(Component.text(w.name + "'s inventory is full.", NamedTextColor.RED));
-                return;
+                return w.name + "'s inventory is full.";
             }
         }
         held.setAmount(held.getAmount() - given);
@@ -120,6 +120,7 @@ public final class EquipListener implements Listener {
         plugin.brain().setState(v, w, w.state);
         p.sendMessage(Component.text("Gave " + w.name + " " + given + " " + Items.pretty(held.getType()) + ". "
                 + "It can now: " + plugin.describeJobs(v) + ".", NamedTextColor.GREEN));
+        return null;
     }
 
     private void takeBack(Player p, Villager v, Worker w) {

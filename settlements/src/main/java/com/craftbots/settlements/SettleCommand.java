@@ -22,7 +22,7 @@ import java.util.TreeMap;
 public final class SettleCommand implements TabExecutor {
 
     private static final List<String> SUBS = List.of(
-            "wand", "create", "pos1", "pos2", "zone", "unzone", "storage", "unstorage", "info", "stock", "order", "orders", "blueprint", "build", "sites", "site", "building", "buildings", "list", "remove");
+            "wand", "create", "pos1", "pos2", "zone", "unzone", "storage", "unstorage", "info", "stock", "order", "orders", "blueprint", "build", "sites", "site", "building", "buildings", "list", "remove", "api", "manager");
 
     private final SettlementsPlugin plugin;
 
@@ -39,6 +39,26 @@ public final class SettleCommand implements TabExecutor {
         String sub = args[0].toLowerCase();
         if (sub.equals("list")) {
             list(sender);
+            return true;
+        }
+        if (sub.equals("api")) {
+            plugin.api().handle(sender, args);
+            return true;
+        }
+        if (sub.equals("manager")) {
+            if (!sender.hasPermission("settlements.admin")) {
+                err(sender, "Only operators can set a manager.");
+                return true;
+            }
+            Settlement s = args.length > 2 ? plugin.settlements().get(args[1]) : null;
+            if (s == null) {
+                err(sender, "Usage: /settle manager <settlement> <player|none>");
+                return true;
+            }
+            s.manager = args[2].equalsIgnoreCase("none") ? null : args[2];
+            plugin.settlements().markDirty();
+            ok(sender, s.manager == null ? s.name + " has no manager now."
+                    : s.manager + " now manages " + s.name + " and gets its workers' reports.");
             return true;
         }
         if (!(sender instanceof Player p)) {
@@ -762,6 +782,7 @@ public final class SettleCommand implements TabExecutor {
         line(s, "/settle sites | site order <id> | site cancel <id>");
         line(s, "/settle building add <name> <house|warehouse|workshop|lumberyard|farm|townhall>  - after pos1/pos2");
         line(s, "/settle building link <name> <zone> | type <name> <type> | remove <name>;  /settle buildings");
+        line(s, "/settle manager <settlement> <player|none>;  /settle api ... (for a manager bot, see the README)");
         line(s, "/settle info | stock | orders | list | unzone <name> | unstorage <name> | remove");
     }
 
