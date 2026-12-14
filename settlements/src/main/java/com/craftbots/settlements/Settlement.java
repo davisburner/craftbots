@@ -26,6 +26,14 @@ public final class Settlement {
     public Location meetingPoint; // the bell it was founded at, if any
     /** Production orders (Phase 5): keep at least this many of each item in storage. */
     public final Map<org.bukkit.Material, Integer> orders = new LinkedHashMap<>();
+    /** Construction sites (Phase 6), in the order they were placed. */
+    public final java.util.List<Site> sites = new java.util.ArrayList<>();
+    public int nextSiteId = 1;
+
+    public Site site(int id) {
+        for (Site s : sites) if (s.id == id) return s;
+        return null;
+    }
 
     public Settlement(String name, String world, int centerX, int centerZ, int radius) {
         this.name = name;

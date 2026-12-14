@@ -22,6 +22,7 @@ public final class SettlementsPlugin extends JavaPlugin {
     private static SettlementsPlugin instance;
     private WorkerRegistry registry;
     private SettlementRegistry settlements;
+    private Blueprints blueprints;
     private SettleCommand settleCommand;
     private final Map<UUID, Location[]> selections2 = new HashMap<>();
     private EventReporter reporter;
@@ -33,6 +34,7 @@ public final class SettlementsPlugin extends JavaPlugin {
         instance = this;
         saveDefaultConfig();
         settlements = new SettlementRegistry(this);
+        blueprints = new Blueprints(this);
         settlements.load();
         registry = new WorkerRegistry(this);
         reporter = new EventReporter(this);
@@ -89,6 +91,10 @@ public final class SettlementsPlugin extends JavaPlugin {
 
     public SettleCommand settleCommand() {
         return settleCommand;
+    }
+
+    public Blueprints blueprints() {
+        return blueprints;
     }
 
     public SettlementRegistry settlements() {

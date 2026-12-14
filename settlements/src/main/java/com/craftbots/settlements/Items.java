@@ -72,7 +72,8 @@ public final class Items {
 
     /** Items that unlock a job: tools, a chest or barrel (courier), a crafting table, a furnace. */
     public static boolean isJobItem(Material m) {
-        return isTool(m) || m == Material.CHEST || m == Material.BARREL || m == Material.CRAFTING_TABLE || m == Material.FURNACE;
+        return isTool(m) || m == Material.CHEST || m == Material.BARREL || m == Material.CRAFTING_TABLE || m == Material.FURNACE
+                || m == Material.BRICK;
     }
 
     /** Tool tier speed, used for how long an action takes. Tuning numbers. */

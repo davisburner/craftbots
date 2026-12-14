@@ -52,7 +52,7 @@ public final class EquipListener implements Listener {
         if (!Items.isWorkerItem(held.getType())) {
             if (w != null) {
                 event.setCancelled(true);
-                p.sendMessage(Component.text("Workers only take tools, saplings, seeds, a chest, a crafting table or a furnace.", NamedTextColor.RED));
+                p.sendMessage(Component.text("Workers only take tools, saplings, seeds, a chest, a crafting table, a furnace or a brick.", NamedTextColor.RED));
             }
             return;
         }
@@ -61,7 +61,7 @@ public final class EquipListener implements Listener {
         boolean unlocksJob = Items.isJobItem(held.getType());
         if (w == null) {
             if (!unlocksJob) {
-                p.sendMessage(Component.text("Give it a tool, a chest, a crafting table or a furnace first to make it a worker.", NamedTextColor.YELLOW));
+                p.sendMessage(Component.text("Give it a tool, a chest, a crafting table, a furnace or a brick first to make it a worker.", NamedTextColor.YELLOW));
                 return;
             }
             if (!v.isAdult()) {

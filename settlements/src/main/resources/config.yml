@@ -43,3 +43,6 @@ max-settlement-radius: 128
 
 # Workers with a home bed (/worker home) stop at night and sleep there.
 rest-at-night: true
+
+# Phase 6: the biggest box /settle blueprint save accepts (blocks).
+max-blueprint-blocks: 32768

@@ -69,6 +69,16 @@ public interface Job {
         return 2.5;
     }
 
+    /** Close enough to start working? */
+    default boolean inReach(Villager v, Block target) {
+        return WorkerBrain.isNear(v, target, reach(), reach() + 0.5);
+    }
+
+    /** Where to stand to work on the target. */
+    default org.bukkit.Location standSpot(Worker w, Block target) {
+        return WorkerBrain.standSpotNear(target);
+    }
+
     /** Called on arrival. Fill w.queue; return false if the target is no longer valid. */
     boolean arrive(Villager v, Worker w);
 

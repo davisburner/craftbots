@@ -5,7 +5,7 @@ them decide which jobs** (like the old Clay Soldiers mod). Give one an axe and i
 trees; add saplings and it replants; give it a hoe and seeds and it farms too. No AI model
 is involved yet. It's plain game logic.
 
-The ready-to-use plugin file is `dist/settlements-0.5.3.jar`. You don't have to
+The ready-to-use plugin file is `dist/settlements-0.6.0.jar`. You don't have to
 build anything to try it.
 
 ---
@@ -51,7 +51,7 @@ It stops right away and creates `eula.txt`. Open that file in Notepad, change
 ```powershell
 cd C:\path\to\CraftBots\settlements\run
 mkdir plugins -Force
-copy ..\dist\settlements-0.5.3.jar plugins\
+copy ..\dist\settlements-0.6.0.jar plugins\
 java -Xmx4G -jar paper.jar --nogui
 ```
 
@@ -84,6 +84,7 @@ Sneak (Shift) + right-click a villager while holding the item.
 | Shovel | Digs dirt, sand, gravel and other shovel blocks inside the box, top layer first | work area, chest |
 | Chest (or barrel) | Courier: carries everything from a pickup chest to its delivery chest | pickup chest, delivery chest |
 | Crafting table | Crafter: makes the settlement's orders out of what's in storage (Part E) | a settlement, delivery chest |
+| Brick | Builder: builds the settlement's construction sites from blueprints (Part F) | a settlement, materials in storage |
 | Furnace | Smelter: runs a furnace, fed from its pickup chest and the settlement's orders (Part E) | a furnace as workstation, delivery chest |
 
 - Items combine. A villager with an axe **and** a hoe farms when crops are ripe and cuts trees
@@ -264,6 +265,50 @@ same settlement with orders `oak_planks 64` and `stick 32` turns them into plank
 A miner (pickaxe, mine zone) brings cobblestone and raw iron; a smelter with order
 `iron_ingot 16` smelts the iron using charcoal or planks as fuel.
 
+## Part F: Blueprints and builders (Phase 6)
+
+Save any building as a blueprint, then have builder workers put up copies of it.
+
+### Save a blueprint
+
+1. Build (or find) the building. Mark two opposite corners with `/settle pos1` and
+   `/settle pos2` (or the wand). Start at the **floor**, not the ground under it, and include
+   the roof.
+2. Face the building's front door and type `/settle blueprint save house`.
+3. `/settle blueprint list` shows your blueprints; `/settle blueprint info house` lists the
+   materials one copy needs.
+
+### Place a construction site
+
+Stand inside a settlement, look at the ground where the new building should go, and face
+the way you want its front to face, then type `/settle build house`. A green outline shows
+where it goes for 10 seconds. It's built on top of the block you look at, centered on it.
+
+### Builders (brick)
+
+Give a worker a **brick** (sneak + right-click). It needs to be in the settlement, and the
+materials need to be in the settlement's storage.
+
+It builds one layer at a time from the bottom: it fetches what the layer needs, clears grass
+and anything else in the way (the drops go to storage), and places blocks within reach,
+standing outside the building where it can. Doors, beds, stairs and torches come out facing
+the right way after turning.
+
+- `/settle sites` shows each site's progress and what's missing from storage.
+- `/settle site order 1` turns site #1's missing materials into orders, so crafters and
+  smelters make them (planks, glass, and so on). Those orders are removed when the site is done.
+- `/settle site cancel 1` stops a site. What's built stays.
+- If you break part of an unfinished building, the builder puts it back; it works from
+  what's actually in the world.
+
+## Phase 6 checks
+
+- [ ] Save a small building as a blueprint; `/settle blueprint info` lists its materials
+- [ ] `/settle build` shows the outline; a builder with materials in storage builds it
+- [ ] Turned to face a different way, doors and stairs still face the right way
+- [ ] Missing materials show up in `/settle sites`; `/settle site order` makes a crafter produce planks
+- [ ] The builder walks out of the finished building and delivers leftovers
+
 ## Phase 5 checks
 
 - [ ] `/settle order oak_planks 32` then `/settle orders` shows `0 / 32`
@@ -332,5 +377,5 @@ cd C:\path\to\CraftBots\settlements
 .\gradlew.bat build
 ```
 
-The new jar is `build\libs\settlements-0.5.3.jar`. The first build downloads Gradle and the
+The new jar is `build\libs\settlements-0.6.0.jar`. The first build downloads Gradle and the
 Paper API, so it takes a few minutes.

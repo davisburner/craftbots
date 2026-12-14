@@ -22,7 +22,7 @@ import java.util.TreeMap;
 public final class SettleCommand implements TabExecutor {
 
     private static final List<String> SUBS = List.of(
-            "wand", "create", "pos1", "pos2", "zone", "unzone", "storage", "unstorage", "info", "stock", "order", "orders", "list", "remove");
+            "wand", "create", "pos1", "pos2", "zone", "unzone", "storage", "unstorage", "info", "stock", "order", "orders", "blueprint", "build", "sites", "site", "list", "remove");
 
     private final SettlementsPlugin plugin;
 
@@ -42,11 +42,12 @@ public final class SettleCommand implements TabExecutor {
             return true;
         }
         if (!(sender instanceof Player p)) {
-            if (sub.equals("info") || sub.equals("stock") || sub.equals("orders")) {
+            if (sub.equals("info") || sub.equals("stock") || sub.equals("orders") || sub.equals("sites")) {
                 Settlement s = args.length > 1 ? plugin.settlements().get(args[1]) : null;
                 if (s == null) err(sender, "Name a settlement: /settle " + sub + " <name>");
                 else if (sub.equals("info")) info(sender, s);
                 else if (sub.equals("orders")) orders(sender, s);
+                else if (sub.equals("sites")) sites(sender, s);
                 else stock(sender, s);
                 return true;
             }
@@ -79,6 +80,13 @@ public final class SettleCommand implements TabExecutor {
                 Settlement s = pick(p, args, 1);
                 if (s != null) orders(p, s);
             }
+            case "blueprint" -> blueprint(p, args);
+            case "build" -> build(p, args);
+            case "sites" -> {
+                Settlement s = pick(p, args, 1);
+                if (s != null) sites(p, s);
+            }
+            case "site" -> site(p, args);
             case "remove" -> remove(p, args);
             default -> help(p);
         }
@@ -186,6 +194,218 @@ public final class SettleCommand implements TabExecutor {
         for (Worker w : workers) {
             line(sender, "Worker " + w.name + " - " + w.state.label + (w.enabled ? "" : " (stopped)")
                     + (w.zones.isEmpty() ? "" : ", zones: " + String.join(", ", w.zones)));
+        }
+    }
+
+    // ------------------------------------------------------------------ blueprints and sites (Phase 6)
+
+    private void blueprint(Player p, String[] args) {
+        String op = args.length > 1 ? args[1].toLowerCase() : "list";
+        switch (op) {
+            case "save" -> {
+                if (args.length < 3 || !Blueprints.validName(args[2])) {
+                    err(p, "Usage: /settle blueprint save <name>  (letters, numbers, - or _; after /settle pos1 and pos2)");
+                    return;
+                }
+                Location[] sel = plugin.selection(p);
+                if (sel[0] == null || sel[1] == null || sel[0].getWorld() != sel[1].getWorld()) {
+                    err(p, "Mark the building's corners first: /settle pos1 and /settle pos2 (or the wand), from the floor up.");
+                    return;
+                }
+                long vol = (long) (Math.abs(sel[0].getBlockX() - sel[1].getBlockX()) + 1)
+                        * (Math.abs(sel[0].getBlockY() - sel[1].getBlockY()) + 1)
+                        * (Math.abs(sel[0].getBlockZ() - sel[1].getBlockZ()) + 1);
+                int max = plugin.getConfig().getInt("max-blueprint-blocks", 32768);
+                if (vol > max) {
+                    err(p, "That box is " + vol + " blocks; the limit is " + max + " (max-blueprint-blocks in config.yml).");
+                    return;
+                }
+                Blueprint bp = Blueprint.capture(args[2], sel[0].getWorld(), sel[0].getBlockX(), sel[0].getBlockY(), sel[0].getBlockZ(),
+                        sel[1].getBlockX(), sel[1].getBlockY(), sel[1].getBlockZ(), Blueprint.facingOf(p.getLocation().getYaw()));
+                try {
+                    plugin.blueprints().save(bp);
+                } catch (java.io.IOException e) {
+                    err(p, "Couldn't save the blueprint: " + e.getMessage());
+                    return;
+                }
+                ok(p, "Saved blueprint " + bp.name + ": " + bp.sizeX + " x " + bp.sizeY + " x " + bp.sizeZ + ", "
+                        + bp.blocks.size() + " blocks. Build it with /settle build " + bp.name + ".");
+            }
+            case "list" -> {
+                List<String> names = plugin.blueprints().names();
+                line(p, names.isEmpty() ? "No blueprints yet. Mark a building with pos1/pos2, then /settle blueprint save <name>."
+                        : "Blueprints: " + String.join(", ", names));
+            }
+            case "info" -> {
+                Blueprint bp = args.length > 2 ? plugin.blueprints().get(args[2]) : null;
+                if (bp == null) {
+                    err(p, "Usage: /settle blueprint info <name>");
+                    return;
+                }
+                line(p, "=== " + bp.name + ": " + bp.sizeX + " x " + bp.sizeY + " x " + bp.sizeZ + " ===");
+                new TreeMap<>(bp.materials()).forEach((m, n) -> line(p, n + " x " + Items.pretty(m)));
+            }
+            case "delete" -> {
+                if (args.length < 3 || !Blueprints.validName(args[2]) || !plugin.blueprints().delete(args[2])) {
+                    err(p, "No blueprint called " + (args.length > 2 ? args[2] : "?") + ".");
+                    return;
+                }
+                ok(p, "Deleted blueprint " + args[2] + ".");
+            }
+            default -> err(p, "Usage: /settle blueprint <save|list|info|delete> [name]");
+        }
+    }
+
+    private void build(Player p, String[] args) {
+        if (args.length < 2) {
+            err(p, "Usage: /settle build <blueprint>  (look at the ground where it should go)");
+            return;
+        }
+        Blueprint bp = plugin.blueprints().get(args[1]);
+        if (bp == null) {
+            err(p, "No blueprint called " + args[1] + ". See /settle blueprint list.");
+            return;
+        }
+        Block target = p.getTargetBlockExact(48);
+        if (target == null) {
+            err(p, "Look at the ground where the building should go.");
+            return;
+        }
+        int rot = Math.floorMod(Blueprint.facingOf(p.getLocation().getYaw()) - bp.facing, 4);
+        int[] rs = bp.rotatedSize(rot);
+        int minX = target.getX() - rs[0] / 2, minZ = target.getZ() - rs[1] / 2, minY = target.getY() + 1;
+        Location c1 = new Location(target.getWorld(), minX, minY, minZ);
+        Location c2 = new Location(target.getWorld(), minX + rs[0] - 1, minY, minZ + rs[1] - 1);
+        Settlement s = plugin.settlements().at(c1);
+        if (s == null || !s.contains(c2)) {
+            err(p, "The whole building has to fit inside a settlement.");
+            return;
+        }
+        for (Site o : s.sites) {
+            if (o.done) continue;
+            Blueprint ob = plugin.blueprints().get(o.blueprint);
+            if (ob == null) continue;
+            int[] os = ob.rotatedSize(o.rotation);
+            boolean overlap = minX <= o.minX + os[0] - 1 && o.minX <= minX + rs[0] - 1
+                    && minZ <= o.minZ + os[1] - 1 && o.minZ <= minZ + rs[1] - 1
+                    && minY <= o.minY + ob.sizeY - 1 && o.minY <= minY + bp.sizeY - 1;
+            if (overlap) {
+                err(p, "That overlaps site #" + o.id + " (" + o.blueprint + "). Cancel it first or pick another spot.");
+                return;
+            }
+        }
+        Site site = new Site(s.nextSiteId++, bp.name, s.world, minX, minY, minZ, rot);
+        s.sites.add(site);
+        plugin.settlements().markDirty();
+        for (Worker w : workersOf(s)) w.nextScan.remove("build");
+        ok(p, "Construction site #" + site.id + " for " + bp.name + " placed (" + rs[0] + " x " + bp.sizeY + " x " + rs[1]
+                + "). A builder (a worker given a brick) will fetch materials from storage and build it. Progress: /settle sites");
+        showOutline(p, target.getWorld(), minX, minY, minZ, rs[0], bp.sizeY, rs[1]);
+    }
+
+    /** Outline of a site for 10 seconds, seen only by this player. */
+    private void showOutline(Player p, org.bukkit.World world, int x0, int y0, int z0, int sx, int sy, int sz) {
+        final int[] runs = {0};
+        Bukkit.getScheduler().runTaskTimer(plugin, task -> {
+            if (!p.isOnline() || runs[0]++ >= 20) {
+                task.cancel();
+                return;
+            }
+            double[] ys = {y0 + 0.05, y0 + sy};
+            for (double y : ys) {
+                for (int x = x0; x <= x0 + sx; x++) {
+                    p.spawnParticle(org.bukkit.Particle.HAPPY_VILLAGER, new Location(world, x, y, z0), 1, 0, 0, 0, 0);
+                    p.spawnParticle(org.bukkit.Particle.HAPPY_VILLAGER, new Location(world, x, y, z0 + sz), 1, 0, 0, 0, 0);
+                }
+                for (int z = z0; z <= z0 + sz; z++) {
+                    p.spawnParticle(org.bukkit.Particle.HAPPY_VILLAGER, new Location(world, x0, y, z), 1, 0, 0, 0, 0);
+                    p.spawnParticle(org.bukkit.Particle.HAPPY_VILLAGER, new Location(world, x0 + sx, y, z), 1, 0, 0, 0, 0);
+                }
+            }
+        }, 0L, 10L);
+    }
+
+    private Map<Material, Integer> remainingNeeds(Site site, Blueprint bp) {
+        Map<Material, Integer> need = new TreeMap<>();
+        for (Site.Task t : site.pending(bp)) if (t.cost() != null) need.merge(t.cost(), 1, Integer::sum);
+        return need;
+    }
+
+    private void sites(CommandSender sender, Settlement s) {
+        line(sender, "=== " + s.name + " construction sites ===");
+        boolean any = false;
+        Map<Material, Integer> stock = Storage.count(Storage.settlementSources(s));
+        for (Site site : s.sites) {
+            if (site.done) continue;
+            any = true;
+            Blueprint bp = plugin.blueprints().get(site.blueprint);
+            if (bp == null) {
+                line(sender, site.describe(null) + ": blueprint missing");
+                continue;
+            }
+            List<Site.Task> pending = site.pending(bp);
+            int total = Math.max(1, bp.blocks.size());
+            long placeLeft = pending.stream().filter(t -> !t.isClear()).count();
+            int pct = (int) Math.max(0, Math.min(100, 100 - placeLeft * 100 / total));
+            line(sender, site.describe(bp) + ": " + pct + "% built, " + placeLeft + " blocks to place");
+            List<String> missing = new ArrayList<>();
+            remainingNeeds(site, bp).forEach((m, n) -> {
+                int short_ = n - stock.getOrDefault(m, 0);
+                if (short_ > 0) missing.add(short_ + " " + Items.pretty(m));
+            });
+            if (!missing.isEmpty()) line(sender, "  Missing from storage: " + String.join(", ", missing));
+        }
+        if (!any) line(sender, "None. Place one with /settle build <blueprint>.");
+    }
+
+    private void site(Player p, String[] args) {
+        if (args.length < 3) {
+            err(p, "Usage: /settle site <cancel|order> <id>");
+            return;
+        }
+        Settlement s = plugin.settlements().at(p.getLocation());
+        if (s == null) {
+            err(p, "Stand inside the settlement.");
+            return;
+        }
+        Site site;
+        try {
+            site = s.site(Integer.parseInt(args[2].replace("#", "")));
+        } catch (NumberFormatException e) {
+            site = null;
+        }
+        if (site == null) {
+            err(p, "No site #" + args[2] + " in " + s.name + ". See /settle sites.");
+            return;
+        }
+        switch (args[1].toLowerCase()) {
+            case "cancel" -> {
+                for (Material m : site.ordered) s.orders.remove(m);
+                s.sites.remove(site);
+                plugin.settlements().markDirty();
+                ok(p, "Cancelled site #" + site.id + ". Anything already built stays.");
+            }
+            case "order" -> {
+                Blueprint bp = plugin.blueprints().get(site.blueprint);
+                if (bp == null) {
+                    err(p, "That site's blueprint is missing.");
+                    return;
+                }
+                List<String> added = new ArrayList<>();
+                for (Map.Entry<Material, Integer> e : remainingNeeds(site, bp).entrySet()) {
+                    Material m = e.getKey();
+                    if (!Recipes.craftable(m) && Recipes.smeltInputsFor(m).isEmpty()) continue; // gather it yourself
+                    int n = Math.max(s.orders.getOrDefault(m, 0), e.getValue());
+                    s.orders.put(m, n);
+                    site.ordered.add(m);
+                    added.add(n + " " + Items.pretty(m));
+                }
+                plugin.settlements().markDirty();
+                for (Worker w : workersOf(s)) w.nextScan.clear();
+                ok(p, added.isEmpty() ? "Nothing on that list can be crafted or smelted; gather it into storage."
+                        : "Ordered " + String.join(", ", added) + ". They're removed again when the site is finished.");
+            }
+            default -> err(p, "Usage: /settle site <cancel|order> <id>");
         }
     }
 
@@ -402,6 +622,9 @@ public final class SettleCommand implements TabExecutor {
         line(s, "/settle pos1, /settle pos2, /settle zone <name> <forest|farm|mine|dig>  - mark a work zone");
         line(s, "/settle storage <name>  - register the chest you look at as storage");
         line(s, "/settle order <item> <amount>  - keep that much in storage (crafters and smelters make it)");
+        line(s, "/settle blueprint save <name>  - save the building between pos1 and pos2");
+        line(s, "/settle build <blueprint>  - place a construction site where you look; builders (brick) build it");
+        line(s, "/settle sites | site order <id> | site cancel <id>");
         line(s, "/settle info | stock | orders | list | unzone <name> | unstorage <name> | remove");
     }
 
@@ -427,6 +650,14 @@ public final class SettleCommand implements TabExecutor {
                 String n = t.name().toLowerCase();
                 if (n.startsWith(args[2].toLowerCase())) out.add(n);
             }
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("build")) {
+            for (String n : plugin.blueprints().names()) if (n.startsWith(args[1].toLowerCase())) out.add(n);
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("blueprint")) {
+            for (String n : List.of("save", "list", "info", "delete")) if (n.startsWith(args[1].toLowerCase())) out.add(n);
+        } else if (args.length == 3 && args[0].equalsIgnoreCase("blueprint") && !args[1].equalsIgnoreCase("save")) {
+            for (String n : plugin.blueprints().names()) if (n.startsWith(args[2].toLowerCase())) out.add(n);
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("site")) {
+            for (String n : List.of("order", "cancel")) if (n.startsWith(args[1].toLowerCase())) out.add(n);
         } else if (args.length == 2 && args[0].equalsIgnoreCase("order")) {
             String pre = args[1].toLowerCase();
             for (Material m : Material.values()) {

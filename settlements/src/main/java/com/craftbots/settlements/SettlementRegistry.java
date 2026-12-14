@@ -103,6 +103,23 @@ public final class SettlementRegistry {
                         if (m != null && os.getInt(ok) > 0) st.orders.put(m, os.getInt(ok));
                     }
                 }
+                st.nextSiteId = s.getInt("next-site-id", 1);
+                ConfigurationSection sts = s.getConfigurationSection("sites");
+                if (sts != null) {
+                    for (String sk : sts.getKeys(false)) {
+                        ConfigurationSection x = sts.getConfigurationSection(sk);
+                        if (x == null) continue;
+                        Site site = new Site(x.getInt("id"), x.getString("blueprint"), st.world,
+                                x.getInt("x"), x.getInt("y"), x.getInt("z"), x.getInt("rotation"));
+                        site.done = x.getBoolean("done", false);
+                        for (String m : x.getStringList("ordered")) {
+                            org.bukkit.Material mm = org.bukkit.Material.matchMaterial(m);
+                            if (mm != null) site.ordered.add(mm);
+                        }
+                        st.sites.add(site);
+                        st.nextSiteId = Math.max(st.nextSiteId, site.id + 1);
+                    }
+                }
                 settlements.put(st.name.toLowerCase(), st);
             } catch (Exception e) {
                 plugin.getLogger().log(Level.WARNING, "Skipping broken settlement entry " + key, e);
@@ -141,6 +158,18 @@ public final class SettlementRegistry {
             }
             for (Map.Entry<org.bukkit.Material, Integer> e : st.orders.entrySet()) {
                 yml.set(p + "orders." + e.getKey().name(), e.getValue());
+            }
+            yml.set(p + "next-site-id", st.nextSiteId);
+            for (Site site : st.sites) {
+                String sp = p + "sites." + site.id + ".";
+                yml.set(sp + "id", site.id);
+                yml.set(sp + "blueprint", site.blueprint);
+                yml.set(sp + "x", site.minX);
+                yml.set(sp + "y", site.minY);
+                yml.set(sp + "z", site.minZ);
+                yml.set(sp + "rotation", site.rotation);
+                yml.set(sp + "done", site.done);
+                if (!site.ordered.isEmpty()) yml.set(sp + "ordered", site.ordered.stream().map(Enum::name).toList());
             }
         }
         try {

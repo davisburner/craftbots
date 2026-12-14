@@ -62,7 +62,8 @@ public final class WorkerBrain {
                 DigJob.digger(plugin, this),
                 new CourierJob(plugin, this),
                 new CraftJob(plugin, this),
-                new SmeltJob(plugin, this));
+                new SmeltJob(plugin, this),
+                new BuildJob(plugin, this));
         this.supply = new SupplyJob(plugin, this);
     }
 
@@ -214,7 +215,7 @@ public final class WorkerBrain {
             v.getPathfinder().stopPathfinding();
             setState(v, w, WorkerState.AWAITING_EQUIPMENT);
             plugin.reporter().report(w, Kind.PROBLEM, "NEEDS_EQUIPMENT",
-                    "Give me a tool (axe, hoe, pickaxe or shovel), a chest, a crafting table or a furnace: sneak + right-click me with it.", v.getLocation());
+                    "Give me a tool (axe, hoe, pickaxe or shovel), a chest, a crafting table, a furnace or a brick: sneak + right-click me with it.", v.getLocation());
             return;
         }
         List<String> missing = new ArrayList<>();
@@ -371,7 +372,7 @@ public final class WorkerBrain {
             setState(v, w, WorkerState.IDLE);
             return;
         }
-        if (isNear(v, target, job.reach(), job.reach() + 0.5)) {
+        if (job.inReach(v, target)) {
             v.getPathfinder().stopPathfinding();
             if (!job.arrive(v, w)) {
                 w.clearTarget();
@@ -382,7 +383,7 @@ public final class WorkerBrain {
             return;
         }
         w.phaseCycles++;
-        Location dest = standSpotNear(target);
+        Location dest = job.standSpot(w, target);
         if (dest == null) dest = target.getLocation().add(0.5, 0, 0.5);
         if (move(v, w, dest) == Move.GAVE_UP || w.phaseCycles > TRAVEL_TIMEOUT) {
             w.skipped.add(target);
@@ -615,6 +616,8 @@ public final class WorkerBrain {
         Location here = v.getLocation();
         if (dest.getWorld() == null || !dest.getWorld().equals(here.getWorld())) return Move.GAVE_UP;
         if (v.isSleeping()) v.wakeup();
+        v.getPathfinder().setCanOpenDoors(true); // e.g. out of a house it just built
+        v.getPathfinder().setCanPassDoors(true);
         v.getPathfinder().moveTo(dest, plugin.getConfig().getDouble("walk-speed", 0.7));
 
         if (w.lastPos != null && w.lastPos.getWorld() == here.getWorld()
@@ -650,7 +653,9 @@ public final class WorkerBrain {
             tx = (int) Math.floor(here.getX() + dx / dist * step);
             tz = (int) Math.floor(here.getZ() + dz / dist * step);
         }
-        int[] offsets = dest.getY() > here.getY() ? new int[]{1, 0, 2, 3, -1, -2, -3} : new int[]{0, 1, -1, 2, -2, 3, -3};
+        int[] offsets = dest.getY() > here.getY() ? new int[]{1, 0, 2, 3, -1, -2, -3}
+                : dest.getY() < here.getY() - 2.5 ? new int[]{-1, -2, -3, -4, -5, -6, -7, -8, 0, 1} // stuck up high: hop down
+                : new int[]{0, 1, -1, 2, -2, 3, -3};
         for (int off : offsets) {
             Block feet = world.getBlockAt(tx, here.getBlockY() + off, tz);
             if (isStandable(feet)) {

@@ -69,6 +69,7 @@ public final class Worker {
     public int mode;                                 // job-specific step (fetch / craft / load / take)
     public Material smeltInput;
     public final Set<Material> keepTypes = new HashSet<>();
+    public final Set<Material> buildMaterials = new HashSet<>(); // builder: what its site still needs
 
     public Worker(UUID id, String name) {
         this.id = id;
