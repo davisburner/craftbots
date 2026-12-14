@@ -1,7 +1,8 @@
 import * as skills from '../library/skills.js';
+import * as world from '../library/world.js';
 import settings from '../settings.js';
 import convoManager from '../conversation.js';
-import { getOffTree } from '../library/craftbot_skills.js'; // CraftBots
+import { getOffTree, obtainFlexible, smeltSmart, equipFromAnywhere } from '../library/craftbot_skills.js'; // CraftBots
 
 
 function runAsAction (actionFn, resume = false, timeout = -1) {
@@ -24,6 +25,26 @@ function runAsAction (actionFn, resume = false, timeout = -1) {
     }
 
     return wrappedAction;
+}
+
+
+// CraftBots: let the model say "log" or "planks" and pick the wood type that's actually there.
+async function resolveGenericItem(bot, name, cmd) {
+    if (bot.registry.itemsByName[name]) return name;
+    const m = String(name).toLowerCase().match(/^(?:any_)?(log|logs|wood|planks|plank)$/);
+    if (!m) return name;
+    const suffix = m[1].startsWith('plank') ? '_planks' : '_log';
+    if (cmd === 'putInChest') {
+        const carried = bot.inventory.items().find(i => i.name.endsWith(suffix));
+        return carried ? carried.name : name;
+    }
+    const chest = world.getNearestBlock(bot, 'chest', 32);
+    if (!chest) return name;
+    await skills.goToPosition(bot, chest.position.x, chest.position.y, chest.position.z, 2);
+    const win = await bot.openContainer(chest);
+    const found = win.containerItems().find(i => i.name.endsWith(suffix));
+    win.close();
+    return found ? found.name : name;
 }
 
 export const actionsList = [
@@ -203,32 +224,32 @@ export const actionsList = [
     },
     {
         name: '!equip',
-        description: 'Equip the given item.',
+        description: 'Hold or wear an item you already have (or take it from a nearby chest). Use this when the player says use/hold/switch to a tool. It never crafts.',
         params: {'item_name': { type: 'ItemName', description: 'The name of the item to equip.' }},
         perform: runAsAction(async (agent, item_name) => {
-            await skills.equip(agent.bot, item_name);
+            await equipFromAnywhere(agent.bot, item_name);
         })
     },
     {
         name: '!putInChest',
         description: 'Put the given item in the nearest chest.',
         params: {
-            'item_name': { type: 'ItemName', description: 'The name of the item to put in the chest.' },
+            'item_name': { type: 'string', description: 'The name of the item to put in the chest.' },
             'num': { type: 'int', description: 'The number of items to put in the chest.', domain: [1, Number.MAX_SAFE_INTEGER] }
         },
         perform: runAsAction(async (agent, item_name, num) => {
-            await skills.putInChest(agent.bot, item_name, num);
+            await skills.putInChest(agent.bot, await resolveGenericItem(agent.bot, item_name, 'putInChest'), num); // CraftBots: accepts "log"/"planks"
         })
     },
     {
         name: '!takeFromChest',
         description: 'Take the given items from the nearest chest.',
         params: {
-            'item_name': { type: 'ItemName', description: 'The name of the item to take.' },
+            'item_name': { type: 'string', description: 'The name of the item to take.' },
             'num': { type: 'int', description: 'The number of items to take.', domain: [1, Number.MAX_SAFE_INTEGER] }
         },
         perform: runAsAction(async (agent, item_name, num) => {
-            await skills.takeFromChest(agent.bot, item_name, num);
+            await skills.takeFromChest(agent.bot, await resolveGenericItem(agent.bot, item_name, 'takeFromChest'), num); // CraftBots: accepts "log"/"planks"
         })
     },
     {
@@ -273,23 +294,28 @@ export const actionsList = [
             'num': { type: 'int', description: 'The number of times to craft the recipe. This is NOT the number of output items, as it may craft many more items depending on the recipe.', domain: [1, Number.MAX_SAFE_INTEGER] }
         },
         perform: runAsAction(async (agent, recipe_name, num) => {
-            await skills.craftRecipe(agent.bot, recipe_name, num);
+            // CraftBots: Andy-4 keeps using !craftRecipe instead of !obtainItem, so make this one smart too:
+            // it now gets missing ingredients (from chests or the world) and a crafting table before crafting.
+            const bot = agent.bot;
+            const id = bot.registry.itemsByName[recipe_name]?.id;
+            const perCraft = (id !== undefined && bot.registry.recipes[id]?.[0]?.result?.count) || 1;
+            const have = bot.inventory.items().filter(i => i.name === recipe_name).reduce((n, i) => n + i.count, 0);
+            const { ok, item } = await obtainFlexible(bot, recipe_name, have + perCraft * num);
+            const now = bot.inventory.items().filter(i => i.name === item).reduce((n, i) => n + i.count, 0);
+            skills.log(bot, ok ? `Crafted ${item}; I now have ${now}.` : `Couldn't finish crafting ${recipe_name}; I have ${now} ${item}.`);
         })
     },
     {
         name: '!smeltItem',
-        description: 'Smelt the given item the given number of times.',
+        description: 'Smelt the given input item (e.g. raw_iron, oak_log, sand) the given number of times. Gets the items, a furnace and fuel automatically, then collects the result.',
         params: {
             'item_name': { type: 'ItemName', description: 'The name of the input item to smelt.' },
             'num': { type: 'int', description: 'The number of times to smelt the item.', domain: [1, Number.MAX_SAFE_INTEGER] }
         },
         perform: runAsAction(async (agent, item_name, num) => {
-            let success = await skills.smeltItem(agent.bot, item_name, num);
-            if (success) {
-                setTimeout(() => {
-                    agent.cleanKill('Safely restarting to update inventory.');
-                }, 500);
-            }
+            // CraftBots: gets the input, a furnace and fuel first (from chests or the world), and no longer
+            // restarts the whole agent afterwards (that wiped the conversation).
+            await smeltSmart(agent.bot, item_name, num);
         })
     },
     {

@@ -1,3 +1,4 @@
+import { setupThinking, setThinking } from './craftbot_thinking.js'; // CraftBots
 import { History } from './history.js';
 import { Coder } from './coder.js';
 import { VisionInterpreter } from './vision/vision_interpreter.js';
@@ -117,6 +118,7 @@ export class Agent {
                 await new Promise((resolve) => setTimeout(resolve, 1000));
                 
                 console.log(`${this.name} spawned.`);
+                setupThinking(this.bot, this.name); // CraftBots
                 this.clearBotLogs();
               
                 this._setupEventHandlers(save_data, init_message);
@@ -317,14 +319,27 @@ export class Agent {
         for (let i=0; i<max_responses; i++) {
             if (checkInterrupt()) break;
             let history = this.history.getHistory();
-            let res = await this.prompter.promptConvo(history);
+            setThinking(this.bot, true); // CraftBots: "Thinking..." nametag
+            let res;
+            try { res = await this.prompter.promptConvo(history); }
+            finally { setThinking(this.bot, false); }
 
             console.log(`${this.name} full response to ${source}: ""${res}""`);
 
             if (res.trim().length === 0) {
+                // CraftBots: small local models sometimes return nothing to a direct request; nudge once and retry
+                if (i === 0 && source !== 'system' && !this._cbRetried) {
+                    this._cbRetried = true;
+                    console.warn('no response, retrying once');
+                    await this.history.add('system', `You did not reply. Answer ${source} now, and use a command if they asked you to do something.`);
+                    i--;
+                    continue;
+                }
+                this._cbRetried = false;
                 console.warn('no response')
                 break; // empty response ends loop
             }
+            this._cbRetried = false;
 
             let command_name = containsCommand(res);
 

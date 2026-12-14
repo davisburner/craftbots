@@ -1,4 +1,6 @@
 import * as skills from './library/skills.js';
+import { unstuck as cbUnstuck, retreat as cbRetreat, getHome as cbGetHome, setHome as cbSetHome, goHome as cbGoHome, isNight as cbIsNight } from './library/craftbot_skills.js'; // CraftBots
+import { needsHelp as cbNeedsHelp, helpSettlement as cbHelpSettlement } from './library/craftbot_settlement.js';
 import * as world from './library/world.js';
 import * as mc from '../utils/mcdata.js';
 import settings from './settings.js'
@@ -77,9 +79,9 @@ const modes_list = [
                 }
             }
             else if (Date.now() - bot.lastDamageTime < 3000 && (bot.health < 5 || bot.lastDamageTaken >= bot.health)) {
-                say(agent, 'I\'m dying!');
+                say(agent, 'I\'m hurt, coming back to you!');
                 execute(this, agent, async () => {
-                    await skills.moveAway(bot, 20);
+                    await cbRetreat(bot, agent.last_sender); // CraftBots: run to the player and eat, not a random 20 blocks
                 });
             }
             else if (agent.isIdle()) {
@@ -97,7 +99,7 @@ const modes_list = [
         distance: 2,
         stuck_time: 0,
         last_time: Date.now(),
-        max_stuck_time: 20,
+        max_stuck_time: 45, // CraftBots: was 20; long crafting/smelting steps were being mistaken for stuck
         prev_dig_block: null,
         update: async function (agent) {
             if (agent.isIdle()) { 
@@ -123,10 +125,17 @@ const modes_list = [
                 say(agent, 'I\'m stuck!');
                 this.stuck_time = 0;
                 execute(this, agent, async () => {
-                    const crashTimeout = setTimeout(() => { agent.cleanKill("Got stuck and couldn't get unstuck") }, 10000);
-                    await skills.moveAway(bot, 5);
-                    clearTimeout(crashTimeout);
-                    say(agent, 'I\'m free.');
+                    // CraftBots: climb off trees / dig out first, and never restart the whole agent
+                    // (a restart wipes the conversation, which looked like the bot "forgetting" instructions)
+                    const giveUp = new Promise(resolve => setTimeout(() => resolve('timeout'), 15000));
+                    const result = await Promise.race([cbUnstuck(bot).then(() => 'ok').catch(() => 'error'), giveUp]);
+                    if (result !== 'ok') {
+                        bot.pathfinder.stop();
+                        bot.clearControlStates();
+                        say(agent, 'I\'m still stuck, can someone help me out?');
+                    } else {
+                        say(agent, 'I\'m free.');
+                    }
                 });
             }
             this.last_time = Date.now();
@@ -254,6 +263,52 @@ const modes_list = [
                     }
                 });
             }
+        }
+    },
+    {
+        // CraftBots: head home when night falls (only when not busy), once per night.
+        name: 'night_return',
+        description: 'Go home at nightfall when idle.',
+        interrupts: [],
+        on: true,
+        active: false,
+        announced_default: false,
+        last_night: -1,
+        update: async function (agent) {
+            const bot = agent.bot;
+            if (!bot.entity || !bot.time) return;
+            if (!cbGetHome(bot)) {
+                if (!this.announced_default) {
+                    this.announced_default = true;
+                    const h = cbSetHome(bot);
+                    say(agent, `I'll treat ${h.x}, ${h.y}, ${h.z} as home for now. Tell me to set home somewhere else if you like.`);
+                }
+                return;
+            }
+            const day = Math.floor((bot.time.age || 0) / 24000);
+            if (cbIsNight(bot) && this.last_night !== day) {
+                this.last_night = day;
+                execute(this, agent, async () => { await cbGoHome(bot, 'it\'s getting dark'); });
+            }
+        }
+    },
+    {
+        name: 'settlement_helper',
+        description: 'Every 10 minutes when idle, check the nearest settlement (within 200 blocks) and bring what its orders and building sites are missing.',
+        interrupts: [],
+        on: false,
+        active: false,
+        next_check: 0,
+        update: async function (agent) {
+            const bot = agent.bot;
+            if (!bot.entity || Date.now() < this.next_check || cbIsNight(bot)) return;
+            this.next_check = Date.now() + 10 * 60 * 1000;
+            // the check takes a few seconds of chat commands: don't hold up the other modes
+            cbNeedsHelp(bot).catch(() => null).then(name => {
+                if (!name || !agent.isIdle()) return;
+                say(agent, `${name} is short on a few things. I'll go help.`);
+                execute(this, agent, async () => { await cbHelpSettlement(bot, name); });
+            });
         }
     },
     {

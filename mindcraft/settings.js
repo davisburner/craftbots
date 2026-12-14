@@ -12,7 +12,8 @@ const settings = {
     
     "base_profile": "assistant", // survival, assistant, creative, or god_mode
     "profiles": [
-        "./profiles/craftbot.json", // CraftBots: local Andy-4 via Ollama
+        "./profiles/craftbot_qwen.json", // CraftBots: local qwen3:8b via Ollama
+        // "./profiles/craftbot.json", // CraftBots: local Andy-4 via Ollama
         // "./andy.json",
         // "./profiles/gpt.json",
         // "./profiles/claude.json",
@@ -50,7 +51,7 @@ const settings = {
     "relevant_docs_count": 5, // number of relevant code function docs to select for prompting. -1 for all
 
     "max_messages": 25, // max number of messages to keep in context
-    "num_examples": 2, // number of examples to give to the model
+    "num_examples": 3, // number of examples to give to the model
     "max_commands": -1, // max number of commands that can be used in consecutive responses. -1 for no limit
     "show_command_syntax": "full", // "full", "shortened", or "none"
     "narrate_behavior": true, // chat simple automatic actions ('Picking up item!')

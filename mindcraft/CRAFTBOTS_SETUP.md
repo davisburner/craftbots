@@ -1,16 +1,14 @@
-# CraftBot setup (MINDcraft + local Andy-4)
+# CraftBot setup (MINDcraft + a local model)
 
 This folder is [MINDcraft](https://github.com/mindcraft-bots/mindcraft) (develop branch, Oct 2026) set up for a private hosted server, with a local model and extra storage commands. Nothing here needs an API key.
 
 ## What was changed from stock MINDcraft
 
-- `settings.js`: host and port read from `server.local.json` (gitignored; create it with `{ "host": "your.server.ip", "port": 25565 }`), `auth: "offline"`, profile `./profiles/craftbot.json`. `allow_insecure_coding` stays **false**, so the bot can't write and run its own code.
-- `profiles/craftbot.json`: bot name `CraftBot`, model `ollama/sweaterdog/andy-4:latest` (full Andy-4; fits an RTX 5070's 12 GB).
+- `settings.js`: host and port read from `server.local.json` (gitignored; create it with `{ "host": "your.server.ip", "port": 25565 }`), `auth: "offline"`, profile `./profiles/craftbot_qwen.json` (qwen3:8b; `craftbot.json` is the older Andy-4 profile), `num_examples` 3. `allow_insecure_coding` stays **false**, so the bot can't write and run its own code.
 - `package.json`: mineflayer pinned to `4.33.0`. Stock MINDcraft asks for `^4.33.0`, which now installs 4.39 and breaks its bundled patch. 4.33.0 supports Minecraft up to 1.21.8.
-- `src/agent/commands/storage.js` (new) and one line in `src/agent/commands/index.js`: storage commands below.
-- `storage_targets.example.json` (new): minimum stock levels for `!stockReport`.
-- `src/agent/library/craftbot_skills.js` + `src/agent/commands/tools.js` (new): `!obtainItem`, `!makeTools`, `!unstuck`. `!collectBlocks` in `actions.js` now climbs down from trees when it finishes.
-- `profiles/craftbot.json`: the prompt tells the model to use `!obtainItem` instead of crafting step by step, with examples.
+- New files in `src/agent/`: `commands/storage.js`, `commands/tools.js`, `craftbot_thinking.js` (the "Thinking..." name tag), and in `library/`: `craftbot_skills.js` (recipe planner, exploring, home, furnaces), `craftbot_structures.js` (village houses), `craftbot_settlement.js` (helping the Settlements plugin), `craftbot_explore.js` (long trips, structures, scouting, maps).
+- Small hooks in stock files: `commands/index.js` (registers the new commands), `commands/actions.js` (crafting, smelting, chests and `!equip` go through the planner), `modes.js` (gentler unstuck, retreat when hurt, `night_return` and `settlement_helper` modes), `agent.js` (Thinking tag, one retry on an empty reply).
+- `craftbots_update_profiles.mjs`: adds the prompt guidance and chat examples for all of these commands to both profiles. Run `node craftbots_update_profiles.mjs` after updating the code.
 
 ## One-time setup on your PC
 
@@ -67,6 +65,36 @@ The model chooses these when you ask for them in plain English. You can also typ
 | `!stockReport` | Totals everything stored. If you copy `storage_targets.example.json` to `storage_targets.json` and edit it, it also lists what's below target. |
 
 The storage spot is remembered while the bot runs. To keep it between restarts, set `"load_memory": true` in `settings.js`.
+
+## Furnaces, home and houses
+
+| Command | What it does |
+|---|---|
+| `!putInFurnace("raw_iron", 8)` | Puts items in a furnace (the input slot, or fuel if it's fuel). Places a furnace if none is near. |
+| `!prepareForTrip` | Takes a sword, armor, food and torches from nearby chests before a trip. |
+| `!setHome` / `!goHome` | Saves home (kept after restarts) and goes back. It also heads home at dusk when idle. |
+| `!buildHouse("small_house")` | Builds a vanilla plains village house in front of it, gathering every material first. Also `small_house_2`..`4`, `medium_house`, `big_house`. Run it again after an interruption to finish the same house. |
+
+## Exploring
+
+| Command | What it does |
+|---|---|
+| `!findStructure("village", true)` | Finds the nearest structure or biome with `/locate` (CraftBot must be op) and walks there in hops, going around obstacles. `false` only says where it is. Works for village, desert_temple, jungle_temple, witch_hut, igloo, pillager_outpost, shipwreck, ocean_ruin, ocean_monument, woodland_mansion, mineshaft, stronghold, ruined_portal, ancient_city, trail_ruins, trial_chambers, buried_treasure, and biomes like desert or cherry_grove. Trips are limited to 5,000 blocks. |
+| `!scout("diamond_ore")` | Looks for a block without mining it (searches nearby, then explores), then reports and saves where it is. |
+| `!markPlace("mine")`, `!goToPlace("village")`, `!listPlaces` | Saved places, kept after restarts. Everything it finds is saved automatically. |
+| `!fillMap` | Makes a map (paper and a compass), walks the 128 x 128 area it covers so it fills in, then gives it to you. |
+
+## Settlements plugin
+
+| Command | What it does |
+|---|---|
+| `!settlementStatus("")` | Workers and what they're doing, unfinished orders, building sites, and which tools workers want. `""` means the nearest settlement. |
+| `!helpSettlement("")` | Brings what orders and building sites are missing (up to 64 of each per run) to settlement storage, hands workers the tools they ask for, and keeps a spare stone axe, pickaxe, hoe and shovel in storage. |
+| `!giveWorker("Worker2", "stone_hoe")` | Gives a worker an item, like sneak + right-click: a tool, chest, crafting_table, furnace or brick picks its job. Needs Settlements 0.6.1+ (`/worker equip`). |
+| `!settlementOrder("", "oak_planks", 64)` | Places a `/settle order`. 0 cancels. |
+| `!setMode("settlement_helper", true)` | Every 10 minutes when idle (and not at night), checks the nearest settlement within 200 blocks and helps if anything is short. Off by default. |
+
+CraftBot reads the plugin through its own `/settle` and `/worker` commands, so it must be op.
 
 ## Notes
 
