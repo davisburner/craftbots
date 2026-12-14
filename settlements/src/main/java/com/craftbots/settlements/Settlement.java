@@ -24,6 +24,8 @@ public final class Settlement {
     public final Map<String, Zone> zones = new LinkedHashMap<>();
     public final Map<String, Location> storages = new LinkedHashMap<>();
     public Location meetingPoint; // the bell it was founded at, if any
+    /** Production orders (Phase 5): keep at least this many of each item in storage. */
+    public final Map<org.bukkit.Material, Integer> orders = new LinkedHashMap<>();
 
     public Settlement(String name, String world, int centerX, int centerZ, int radius) {
         this.name = name;

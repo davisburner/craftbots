@@ -96,6 +96,13 @@ public final class SettlementRegistry {
                         if (l != null) st.storages.put(ss.getConfigurationSection(sk).getString("name", sk), l);
                     }
                 }
+                ConfigurationSection os = s.getConfigurationSection("orders");
+                if (os != null) {
+                    for (String ok : os.getKeys(false)) {
+                        org.bukkit.Material m = org.bukkit.Material.matchMaterial(ok);
+                        if (m != null && os.getInt(ok) > 0) st.orders.put(m, os.getInt(ok));
+                    }
+                }
                 settlements.put(st.name.toLowerCase(), st);
             } catch (Exception e) {
                 plugin.getLogger().log(Level.WARNING, "Skipping broken settlement entry " + key, e);
@@ -131,6 +138,9 @@ public final class SettlementRegistry {
                 String sp = p + "storages." + e.getKey().toLowerCase();
                 putLoc(yml, sp, e.getValue());
                 yml.set(sp + ".name", e.getKey());
+            }
+            for (Map.Entry<org.bukkit.Material, Integer> e : st.orders.entrySet()) {
+                yml.set(p + "orders." + e.getKey().name(), e.getValue());
             }
         }
         try {

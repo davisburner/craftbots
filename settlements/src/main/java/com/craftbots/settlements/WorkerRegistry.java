@@ -9,6 +9,7 @@ import org.bukkit.inventory.ItemStack;
 
 import java.io.File;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -104,6 +105,7 @@ public final class WorkerRegistry {
                 w.zones.addAll(s.getStringList("zones"));
                 w.home = SettlementRegistry.loc(s.getConfigurationSection("home"), null);
                 w.workstation = SettlementRegistry.loc(s.getConfigurationSection("workstation"), null);
+                w.skills.addAll(s.getStringList("skills"));
                 workers.put(w.id, w);
             } catch (Exception e) {
                 plugin.getLogger().log(Level.WARNING, "Skipping broken worker entry " + key, e);
@@ -145,6 +147,7 @@ public final class WorkerRegistry {
             yml.set(p + "zones", w.zones.isEmpty() ? null : w.zones);
             SettlementRegistry.putLoc(yml, p + "home", w.home);
             SettlementRegistry.putLoc(yml, p + "workstation", w.workstation);
+            yml.set(p + "skills", w.skills.isEmpty() ? null : new ArrayList<>(w.skills));
             ItemStack hand = w.handBackup;
             yml.set(p + "hand-backup", hand == null || hand.isEmpty() ? null : hand);
         }

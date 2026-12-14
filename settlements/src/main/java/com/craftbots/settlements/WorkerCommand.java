@@ -49,6 +49,7 @@ public final class WorkerCommand implements TabExecutor {
                 return true;
             }
             plugin.reloadConfig();
+            Recipes.clear();
             ok(sender, "Settlements config reloaded.");
             return true;
         }
@@ -287,6 +288,9 @@ public final class WorkerCommand implements TabExecutor {
         v.getEquipment().setItemInMainHand(null);
         v.getInventory().clear();
         w.handBackup = null;
+        w.skills.clear();
+        w.craft = null;
+        w.keepTypes.clear();
         w.clearTarget();
         w.job = null;
         plugin.registry().markDirty();

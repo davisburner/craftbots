@@ -22,7 +22,7 @@ import java.util.TreeMap;
 public final class SettleCommand implements TabExecutor {
 
     private static final List<String> SUBS = List.of(
-            "wand", "create", "pos1", "pos2", "zone", "unzone", "storage", "unstorage", "info", "stock", "list", "remove");
+            "wand", "create", "pos1", "pos2", "zone", "unzone", "storage", "unstorage", "info", "stock", "order", "orders", "list", "remove");
 
     private final SettlementsPlugin plugin;
 
@@ -42,10 +42,11 @@ public final class SettleCommand implements TabExecutor {
             return true;
         }
         if (!(sender instanceof Player p)) {
-            if (sub.equals("info") || sub.equals("stock")) {
+            if (sub.equals("info") || sub.equals("stock") || sub.equals("orders")) {
                 Settlement s = args.length > 1 ? plugin.settlements().get(args[1]) : null;
                 if (s == null) err(sender, "Name a settlement: /settle " + sub + " <name>");
                 else if (sub.equals("info")) info(sender, s);
+                else if (sub.equals("orders")) orders(sender, s);
                 else stock(sender, s);
                 return true;
             }
@@ -72,6 +73,11 @@ public final class SettleCommand implements TabExecutor {
             case "stock" -> {
                 Settlement s = pick(p, args, 1);
                 if (s != null) stock(p, s);
+            }
+            case "order" -> order(p, args);
+            case "orders" -> {
+                Settlement s = pick(p, args, 1);
+                if (s != null) orders(p, s);
             }
             case "remove" -> remove(p, args);
             default -> help(p);
@@ -170,11 +176,64 @@ public final class SettleCommand implements TabExecutor {
         for (Map.Entry<String, Location> e : s.storages.entrySet()) {
             line(sender, "Storage " + e.getKey() + ": " + Items.xyz(e.getValue().getBlock()));
         }
+        if (!s.orders.isEmpty()) {
+            List<String> os = new ArrayList<>();
+            s.orders.forEach((m, n) -> os.add(n + " " + Items.pretty(m)));
+            line(sender, "Orders: " + String.join(", ", os));
+        }
         List<Worker> workers = workersOf(s);
         if (workers.isEmpty()) line(sender, "Workers: none");
         for (Worker w : workers) {
             line(sender, "Worker " + w.name + " - " + w.state.label + (w.enabled ? "" : " (stopped)")
                     + (w.zones.isEmpty() ? "" : ", zones: " + String.join(", ", w.zones)));
+        }
+    }
+
+    // ------------------------------------------------------------------ orders (Phase 5)
+
+    private void order(Player p, String[] args) {
+        if (args.length < 3) {
+            err(p, "Usage: /settle order <item> <amount>  (0 cancels; e.g. /settle order stick 32)");
+            return;
+        }
+        Material m = Material.matchMaterial(args[1]);
+        if (m == null || !m.isItem() || m.isAir()) {
+            err(p, "Unknown item: " + args[1] + ". Use the Minecraft name, like oak_planks or iron_ingot.");
+            return;
+        }
+        int n;
+        try {
+            n = Integer.parseInt(args[2]);
+        } catch (NumberFormatException e) {
+            err(p, "Amount must be a number.");
+            return;
+        }
+        Settlement s = pick(p, args, 3);
+        if (s == null) return;
+        if (n <= 0) {
+            s.orders.remove(m);
+            ok(p, "Cancelled the order for " + Items.pretty(m) + " in " + s.name + ".");
+        } else {
+            s.orders.put(m, Math.min(n, 100000));
+            boolean craft = Recipes.craftable(m), smelt = !Recipes.smeltInputsFor(m).isEmpty();
+            String how = craft && smelt ? "a crafter or a smelter" : craft ? "a crafter (give a worker a crafting table)"
+                    : smelt ? "a smelter (give a worker a furnace)" : "nobody yet: it can't be crafted or smelted, so gather it";
+            ok(p, s.name + " will keep " + n + " " + Items.pretty(m) + " in storage. Made by " + how + ".");
+        }
+        plugin.settlements().markDirty();
+        for (Worker w : workersOf(s)) w.nextScan.clear();
+    }
+
+    private void orders(CommandSender sender, Settlement s) {
+        line(sender, "=== " + s.name + " orders ===");
+        if (s.orders.isEmpty()) {
+            line(sender, "None. Add one with /settle order <item> <amount>.");
+            return;
+        }
+        Map<Material, Integer> stock = Storage.count(Storage.settlementSources(s));
+        for (Map.Entry<Material, Integer> e : s.orders.entrySet()) {
+            int have = stock.getOrDefault(e.getKey(), 0);
+            line(sender, Items.pretty(e.getKey()) + ": " + have + " / " + e.getValue() + (have >= e.getValue() ? "  (done)" : ""));
         }
     }
 
@@ -342,7 +401,8 @@ public final class SettleCommand implements TabExecutor {
         line(s, "/settle create <name> [radius]  - found one around you (or the bell you look at)");
         line(s, "/settle pos1, /settle pos2, /settle zone <name> <forest|farm|mine|dig>  - mark a work zone");
         line(s, "/settle storage <name>  - register the chest you look at as storage");
-        line(s, "/settle info | stock | list | unzone <name> | unstorage <name> | remove");
+        line(s, "/settle order <item> <amount>  - keep that much in storage (crafters and smelters make it)");
+        line(s, "/settle info | stock | orders | list | unzone <name> | unstorage <name> | remove");
     }
 
     private static void ok(CommandSender s, String m) {
@@ -367,7 +427,13 @@ public final class SettleCommand implements TabExecutor {
                 String n = t.name().toLowerCase();
                 if (n.startsWith(args[2].toLowerCase())) out.add(n);
             }
-        } else if (args.length == 2 && (args[0].equalsIgnoreCase("info") || args[0].equalsIgnoreCase("stock")
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("order")) {
+            String pre = args[1].toLowerCase();
+            for (Material m : Material.values()) {
+                if (out.size() >= 40) break;
+                if (m.isItem() && !m.isLegacy() && m.name().toLowerCase().startsWith(pre)) out.add(m.name().toLowerCase());
+            }
+        } else if (args.length == 2 && (args[0].equalsIgnoreCase("info") || args[0].equalsIgnoreCase("stock") || args[0].equalsIgnoreCase("orders")
                 || args[0].equalsIgnoreCase("remove"))) {
             for (Settlement s : plugin.settlements().all()) if (s.name.toLowerCase().startsWith(args[1].toLowerCase())) out.add(s.name);
         } else if (args.length == 2 && sender instanceof Player p && (args[0].equalsIgnoreCase("unzone") || args[0].equalsIgnoreCase("unstorage"))) {

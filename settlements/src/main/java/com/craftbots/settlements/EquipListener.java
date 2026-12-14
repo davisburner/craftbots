@@ -52,17 +52,16 @@ public final class EquipListener implements Listener {
         if (!Items.isWorkerItem(held.getType())) {
             if (w != null) {
                 event.setCancelled(true);
-                p.sendMessage(Component.text("Workers only take tools, saplings, seeds or a chest.", NamedTextColor.RED));
+                p.sendMessage(Component.text("Workers only take tools, saplings, seeds, a chest, a crafting table or a furnace.", NamedTextColor.RED));
             }
             return;
         }
 
         event.setCancelled(true);
-        boolean unlocksJob = Items.isTool(held.getType()) || held.getType() == org.bukkit.Material.CHEST
-                || held.getType() == org.bukkit.Material.BARREL;
+        boolean unlocksJob = Items.isJobItem(held.getType());
         if (w == null) {
             if (!unlocksJob) {
-                p.sendMessage(Component.text("Give it a tool or a chest first to make it a worker.", NamedTextColor.YELLOW));
+                p.sendMessage(Component.text("Give it a tool, a chest, a crafting table or a furnace first to make it a worker.", NamedTextColor.YELLOW));
                 return;
             }
             if (!v.isAdult()) {
@@ -91,7 +90,7 @@ public final class EquipListener implements Listener {
             given = 1;
         } else {
             ItemStack offer = held.clone();
-            if (Items.isTool(held.getType())) offer.setAmount(1);
+            if (Items.isJobItem(held.getType())) offer.setAmount(1);
             int leftover = v.getInventory().addItem(offer).values().stream().mapToInt(ItemStack::getAmount).sum();
             given = offer.getAmount() - leftover;
             if (given == 0) {
@@ -121,8 +120,7 @@ public final class EquipListener implements Listener {
             Inventory inv = v.getInventory();
             for (int i = 0; i < inv.getSize(); i++) {
                 ItemStack it = inv.getItem(i);
-                if (!Items.isEmpty(it) && (Items.isTool(it.getType()) || it.getType() == org.bukkit.Material.CHEST
-                        || it.getType() == org.bukkit.Material.BARREL)) {
+                if (!Items.isEmpty(it) && Items.isJobItem(it.getType())) {
                     taken = it;
                     inv.setItem(i, null);
                     break;
@@ -133,6 +131,9 @@ public final class EquipListener implements Listener {
             p.sendMessage(Component.text(w.name + " is selected. It has no tools left (use /worker unequip to take everything).", NamedTextColor.YELLOW));
             return;
         }
+        plugin.brain().forgetSkillsFor(w, taken.getType());
+        w.craft = null;
+        w.keepTypes.clear();
         v.getPathfinder().stopPathfinding();
         w.clearTarget();
         w.job = null;

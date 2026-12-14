@@ -45,7 +45,12 @@ public final class Items {
 
     /** Items a player may hand to a worker. Anything else is refused. */
     public static boolean isWorkerItem(Material m) {
-        return isTool(m) || Tag.ITEMS_SAPLINGS.isTagged(m) || isSeed(m) || m == Material.CHEST || m == Material.BARREL;
+        return isJobItem(m) || Tag.ITEMS_SAPLINGS.isTagged(m) || isSeed(m);
+    }
+
+    /** Items that unlock a job: tools, a chest or barrel (courier), a crafting table, a furnace. */
+    public static boolean isJobItem(Material m) {
+        return isTool(m) || m == Material.CHEST || m == Material.BARREL || m == Material.CRAFTING_TABLE || m == Material.FURNACE;
     }
 
     /** Tool tier speed, used for how long an action takes. Tuning numbers. */

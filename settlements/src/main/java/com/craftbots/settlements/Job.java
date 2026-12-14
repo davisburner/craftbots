@@ -46,6 +46,11 @@ public interface Job {
         return 0;
     }
 
+    /** Like keepAmount, but may depend on what this worker is doing (crafter ingredients, smelter fuel). */
+    default int keepFor(Worker w, SettlementsPlugin plugin, Material m) {
+        return keepAmount(plugin, m);
+    }
+
     /** Head to the chest as soon as anything is carried (couriers). */
     default boolean depositEagerly() {
         return false;

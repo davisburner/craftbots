@@ -36,6 +36,8 @@ public final class Worker {
     public Location workstation;        // where it waits when there's nothing to do
     /** Copy of the held tool, only used to restore it if vanilla code clears the villager's hand. */
     public ItemStack handBackup;
+    /** Jobs it has had the tool for. If the tool breaks it fetches a new one from storage. */
+    public final Set<String> skills = new java.util.LinkedHashSet<>();
 
     // ---- runtime only ----
     public WorkerState state = WorkerState.UNASSIGNED;
@@ -59,6 +61,13 @@ public final class Worker {
     public Material lastCrop;
     public int actionsThisTrip;
     public boolean reportedUnloaded;
+    // production (Phase 5)
+    public List<SupplyJob.Want> wants = List.of();   // what a supply trip is fetching
+    public Recipes.CraftPlan craft;                  // what the crafter is making
+    public final Set<Block> fetchedFrom = new HashSet<>();
+    public int mode;                                 // job-specific step (fetch / craft / load / take)
+    public Material smeltInput;
+    public final Set<Material> keepTypes = new HashSet<>();
 
     public Worker(UUID id, String name) {
         this.id = id;

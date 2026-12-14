@@ -5,7 +5,7 @@ them decide which jobs** (like the old Clay Soldiers mod). Give one an axe and i
 trees; add saplings and it replants; give it a hoe and seeds and it farms too. No AI model
 is involved yet. It's plain game logic.
 
-The ready-to-use plugin file is `dist/settlements-0.4.0.jar`. You don't have to
+The ready-to-use plugin file is `dist/settlements-0.5.0.jar`. You don't have to
 build anything to try it.
 
 ---
@@ -51,7 +51,7 @@ It stops right away and creates `eula.txt`. Open that file in Notepad, change
 ```powershell
 cd C:\path\to\CraftBots\settlements\run
 mkdir plugins -Force
-copy ..\dist\settlements-0.4.0.jar plugins\
+copy ..\dist\settlements-0.5.0.jar plugins\
 java -Xmx4G -jar paper.jar --nogui
 ```
 
@@ -83,13 +83,16 @@ Sneak (Shift) + right-click a villager while holding the item.
 | Pickaxe | Mines stone, ores and other pickaxe blocks inside the box, top layer first | work area, chest |
 | Shovel | Digs dirt, sand, gravel and other shovel blocks inside the box, top layer first | work area, chest |
 | Chest (or barrel) | Courier: carries everything from a pickup chest to its delivery chest | pickup chest, delivery chest |
+| Crafting table | Crafter: makes the settlement's orders out of what's in storage (Part E) | a settlement, delivery chest |
+| Furnace | Smelter: runs a furnace, fed from its pickup chest and the settlement's orders (Part E) | a furnace as workstation, delivery chest |
 
 - Items combine. A villager with an axe **and** a hoe farms when crops are ripe and cuts trees
   in between, swapping tools in its hand. Its name tag shows what it's doing.
 - A tool goes in its hand if the hand is free, otherwise into its 8-slot inventory.
-- Workers only accept tools, saplings, seeds and chests, and only pick up items their jobs use.
+- Workers only accept tools, saplings, seeds, chests, crafting tables and furnaces, and only pick up items their jobs use.
 - They keep up to 16 saplings and 16 of each seed for planting. Everything else goes to the chest.
 - Tools wear out. When one breaks, the worker tells you in chat and keeps doing its other jobs.
+  If a matching tool is in storage, it walks over and takes it (Part E).
 
 ### Setting one up
 
@@ -201,6 +204,74 @@ Type `cancel` to back out.
 
 The wand can't break blocks, so left-clicking is always safe.
 
+## Part E: Production chain (Phase 5)
+
+Workers now feed each other. You tell the settlement what to keep in stock, and crafters
+and smelters make it out of what the other workers bring in.
+
+### Orders
+
+Stand inside the settlement and type:
+
+```
+/settle order oak_planks 64
+/settle order stick 32
+/settle order iron_ingot 32
+/settle orders            (shows have / want for each)
+/settle order stick 0     (cancels)
+```
+
+Use the Minecraft item name (Tab completes it). "Stock" means everything in the settlement's
+named storage chests plus the worker's own chests.
+
+### Crafter (crafting table)
+
+1. Give a worker a **crafting table** (sneak + right-click). It needs to be in the settlement
+   and have a delivery chest, ideally a registered storage chest.
+2. Optional: look at a crafting table and type `/worker workstation`. It crafts there.
+   Without one it crafts standing at its delivery chest.
+3. `/worker start`. When an order is short, it walks to the storage that has the ingredients,
+   takes them, crafts (one craft per second), and delivers the result.
+
+It works out missing steps by itself. With only oak logs in storage and an order for 2
+wooden pickaxes, it makes planks first, then sticks, then the pickaxes, delivering each step
+to storage in between. It never uses up an item that has its own order unless storage holds
+more than that order asks for, so two orders don't eat each other.
+
+### Smelter (furnace)
+
+1. Place a furnace. Give a worker a **furnace** item, look at the placed furnace and type
+   `/worker workstation`, and give it a delivery chest.
+2. Things to smelt come from two places: everything smeltable in its **pickup chest**
+   (`/worker pickup`), and inputs for the settlement's orders (raw iron for an iron ingot
+   order, logs for a charcoal order, and so on) from storage.
+3. Fuel comes from storage: coal or charcoal first, then planks, then logs.
+4. It loads the furnace, waits, takes the output and delivers it. The real furnace does the
+   cooking, so you can watch it work.
+
+### Restocking
+
+Workers with tool jobs remember them. If an axe, hoe, pickaxe or shovel breaks and storage
+has another one, the worker fetches it and carries on. Farmers that run low on seeds and
+lumberjacks that run out of saplings also fetch more from storage. Taking a tool back from a
+worker (empty hand + sneak + right-click, or `/worker unequip`) makes it forget that job.
+
+### A full chain to try
+
+Lumberjack (axe + saplings, forest zone) delivers logs to storage `main`. A crafter in the
+same settlement with orders `oak_planks 64` and `stick 32` turns them into planks and sticks.
+A miner (pickaxe, mine zone) brings cobblestone and raw iron; a smelter with order
+`iron_ingot 16` smelts the iron using charcoal or planks as fuel.
+
+## Phase 5 checks
+
+- [ ] `/settle order oak_planks 32` then `/settle orders` shows `0 / 32`
+- [ ] A crafter with oak logs in storage makes planks until storage has 32, then stops
+- [ ] Order `wooden_pickaxe 1` with only logs in storage: it makes planks, sticks, then the pickaxe
+- [ ] A smelter with raw iron in its pickup chest and coal in storage fills the furnace and delivers iron ingots
+- [ ] Break a worker's axe (or let it wear out) with a spare axe in storage: it fetches the spare
+- [ ] A farmer with no seeds left fetches seeds from storage
+
 ## Wand checks
 
 - [ ] `/settle wand` gives the wand; left- and right-clicking blocks shows the green outline
@@ -260,5 +331,5 @@ cd C:\path\to\CraftBots\settlements
 .\gradlew.bat build
 ```
 
-The new jar is `build\libs\settlements-0.4.0.jar`. The first build downloads Gradle and the
+The new jar is `build\libs\settlements-0.5.0.jar`. The first build downloads Gradle and the
 Paper API, so it takes a few minutes.

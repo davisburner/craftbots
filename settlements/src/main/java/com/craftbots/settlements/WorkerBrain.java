@@ -51,6 +51,7 @@ public final class WorkerBrain {
     private final SettlementsPlugin plugin;
     /** In priority order: farming first (ripe crops can't wait), hauling last. */
     private final List<Job> jobs;
+    private final SupplyJob supply;
 
     public WorkerBrain(SettlementsPlugin plugin) {
         this.plugin = plugin;
@@ -59,7 +60,22 @@ public final class WorkerBrain {
                 new LumberJob(plugin, this),
                 DigJob.miner(plugin, this),
                 DigJob.digger(plugin, this),
-                new CourierJob(plugin, this));
+                new CourierJob(plugin, this),
+                new CraftJob(plugin, this),
+                new SmeltJob(plugin, this));
+        this.supply = new SupplyJob(plugin, this);
+    }
+
+    public Job job(String id) {
+        for (Job j : jobs) if (j.id().equals(id)) return j;
+        return null;
+    }
+
+    /** The player took this item back: stop fetching replacements for the jobs it unlocked. */
+    public void forgetSkillsFor(Worker w, Material m) {
+        for (Job j : jobs) {
+            if (j.toolTag() != null && j.toolTag().isTagged(m) && w.skills.remove(j.id())) plugin.registry().markDirty();
+        }
     }
 
     public SettlementsPlugin plugin() {
@@ -172,14 +188,33 @@ public final class WorkerBrain {
             return;
         }
         List<Job> equipped = equippedJobs(v);
+        long now = System.currentTimeMillis();
+        for (Job j : equipped) {
+            if (j.toolTag() != null && w.skills.add(j.id())) plugin.registry().markDirty();
+        }
+        // Restock from storage: a replacement tool, seeds, saplings.
+        if (now >= w.nextScan.getOrDefault(supply.id(), 0L)) {
+            List<SupplyJob.Want> needs = supplyNeeds(v, w, equipped);
+            if (!needs.isEmpty()) {
+                Block src = Storage.mostOf(Storage.sources(w), m -> needs.stream().anyMatch(n -> n.match().test(m)));
+                if (src != null) {
+                    w.clearTarget();
+                    w.job = supply;
+                    w.target = src;
+                    w.wants = needs;
+                    setState(v, w, WorkerState.TRAVELING);
+                    return;
+                }
+            }
+            w.nextScan.put(supply.id(), now + 30_000L);
+        }
         if (equipped.isEmpty()) {
             v.getPathfinder().stopPathfinding();
             setState(v, w, WorkerState.AWAITING_EQUIPMENT);
             plugin.reporter().report(w, Kind.PROBLEM, "NEEDS_EQUIPMENT",
-                    "Give me a tool (axe, hoe, pickaxe or shovel) or a chest: sneak + right-click me with it.", v.getLocation());
+                    "Give me a tool (axe, hoe, pickaxe or shovel), a chest, a crafting table or a furnace: sneak + right-click me with it.", v.getLocation());
             return;
         }
-        long now = System.currentTimeMillis();
         List<String> missing = new ArrayList<>();
         for (Job job : equipped) {
             String need = job.missing(v, w);
@@ -220,6 +255,34 @@ public final class WorkerBrain {
             if (dest == null) dest = w.workstation.clone().add(0.5, 1, 0.5);
             if (move(v, w, dest) == Move.GAVE_UP || w.phaseCycles > TRAVEL_TIMEOUT) w.resetMovement();
         }
+    }
+
+    /** What this worker should fetch from storage before working. */
+    private List<SupplyJob.Want> supplyNeeds(Villager v, Worker w, List<Job> equipped) {
+        List<SupplyJob.Want> out = new ArrayList<>();
+        for (String id : w.skills) {
+            Job j = job(id);
+            if (j == null || j.toolTag() == null || hasTool(v, j)) continue;
+            out.add(new SupplyJob.Want("tool for " + j.description(), j.toolTag()::isTagged, 1));
+        }
+        if (v.getInventory().firstEmpty() == -1) return out;
+        for (Job j : equipped) {
+            if (j instanceof FarmJob && w.areaFor(j) != null) {
+                int have = countOf(v, Items::isSeed);
+                int keep = plugin.getConfig().getInt("keep-seeds", 16);
+                if (have < 4) out.add(new SupplyJob.Want("seeds", Items::isSeed, keep - have));
+            }
+            if (j instanceof LumberJob && w.areaFor(j) != null && plugin.getConfig().getBoolean("replant", true)) {
+                int have = countOf(v, m -> org.bukkit.Tag.ITEMS_SAPLINGS.isTagged(m));
+                int keep = plugin.getConfig().getInt("keep-saplings", 16);
+                if (have < 2) out.add(new SupplyJob.Want("saplings", m -> org.bukkit.Tag.ITEMS_SAPLINGS.isTagged(m), keep - have));
+            }
+        }
+        return out;
+    }
+
+    private static int countOf(Villager v, java.util.function.Predicate<Material> want) {
+        return Storage.count(v.getInventory(), want);
     }
 
     // ------------------------------------------------------------------ resting
@@ -272,7 +335,7 @@ public final class WorkerBrain {
         int n = 0;
         for (ItemStack it : v.getInventory().getContents()) {
             if (Items.isEmpty(it)) continue;
-            int k = keep.computeIfAbsent(it.getType(), m -> keepAmount(v, m));
+            int k = keep.computeIfAbsent(it.getType(), m -> keepAmount(v, w, m));
             int give = Math.max(0, it.getAmount() - k);
             keep.put(it.getType(), Math.max(0, k - it.getAmount()));
             n += give;
@@ -280,10 +343,10 @@ public final class WorkerBrain {
         return n;
     }
 
-    private int keepAmount(Villager v, Material m) {
+    private int keepAmount(Villager v, Worker w, Material m) {
         if (Items.isTool(m)) return Integer.MAX_VALUE;
         int k = 0;
-        for (Job j : equippedJobs(v)) k = Math.max(k, j.keepAmount(plugin, m));
+        for (Job j : equippedJobs(v)) k = Math.max(k, j.keepFor(w, plugin, m));
         return k;
     }
 
@@ -355,7 +418,7 @@ public final class WorkerBrain {
         w.clearTarget();
         setState(v, w, WorkerState.IDLE);
         plugin.reporter().report(w, Kind.PROBLEM, "TOOL_BROKE",
-                "My " + Items.pretty(type) + " broke. Give me a new one (sneak + right-click).", v.getLocation());
+                "My " + Items.pretty(type) + " broke. Give me a new one, or put one in storage and I'll fetch it.", v.getLocation());
         return false;
     }
 
@@ -470,7 +533,7 @@ public final class WorkerBrain {
         for (int i = 0; i < mine.getSize(); i++) {
             ItemStack it = mine.getItem(i);
             if (Items.isEmpty(it)) continue;
-            int keep = keepLeft.computeIfAbsent(it.getType(), m -> keepAmount(v, m));
+            int keep = keepLeft.computeIfAbsent(it.getType(), m -> keepAmount(v, w, m));
             int keepHere = Math.min(keep, it.getAmount());
             keepLeft.put(it.getType(), keep == Integer.MAX_VALUE ? keep : keep - keepHere);
             int offered = it.getAmount() - keepHere;
