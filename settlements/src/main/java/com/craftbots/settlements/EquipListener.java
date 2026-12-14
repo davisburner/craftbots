@@ -39,6 +39,7 @@ public final class EquipListener implements Listener {
         if (!p.isSneaking() || !p.hasPermission("settlements.use")) return;
 
         ItemStack held = p.getInventory().getItemInMainHand();
+        if (Wand.is(held)) return; // the wand has its own handler
         Worker w = plugin.registry().get(v.getUniqueId());
 
         if (Items.isEmpty(held)) {

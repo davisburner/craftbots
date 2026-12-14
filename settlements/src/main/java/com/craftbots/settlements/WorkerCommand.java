@@ -24,7 +24,7 @@ import java.util.TreeMap;
 public final class WorkerCommand implements TabExecutor {
 
     private static final List<String> SUBS = List.of(
-            "create", "select", "pos1", "pos2", "chest", "pickup", "join", "assign", "unassign", "home", "workstation", "unequip", "start", "stop", "status", "list", "remove", "reload");
+            "create", "select", "pos1", "pos2", "chest", "pickup", "join", "assign", "unassign", "area", "home", "workstation", "unequip", "start", "stop", "status", "list", "remove", "reload");
 
     private final SettlementsPlugin plugin;
 
@@ -63,6 +63,7 @@ public final class WorkerCommand implements TabExecutor {
             case "chest" -> chest(p, false, args);
             case "pickup" -> chest(p, true, args);
             case "join" -> join(p, args);
+            case "area" -> areaFromSelection(p);
             case "assign" -> assign(p, args, true);
             case "unassign" -> assign(p, args, false);
             case "home" -> place(p, true);
@@ -173,6 +174,26 @@ public final class WorkerCommand implements TabExecutor {
         }
         w.rescan();
         plugin.registry().markDirty();
+    }
+
+    private void areaFromSelection(Player p) {
+        Worker w = selected(p);
+        if (w == null) return;
+        Location[] sel = plugin.selection(p);
+        if (sel[0] == null || sel[1] == null || !sel[0].getWorld().equals(sel[1].getWorld())) {
+            err(p, "Mark two corners first (wand clicks, or /settle pos1 and /settle pos2).");
+            return;
+        }
+        WorkArea area = WorkArea.of(sel[0], sel[1]);
+        long max = plugin.getConfig().getLong("max-area-columns", 4096);
+        if (area.columns() > max) {
+            err(p, "That area is " + area.columns() + " columns; the limit is " + max + ".");
+            return;
+        }
+        w.area = area;
+        w.rescan();
+        plugin.registry().markDirty();
+        ok(p, w.name + "'s own work area: " + area.describe() + ". (A zone of the right type still takes priority.)");
     }
 
     private void join(Player p, String[] args) {

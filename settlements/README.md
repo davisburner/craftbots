@@ -5,7 +5,7 @@ them decide which jobs** (like the old Clay Soldiers mod). Give one an axe and i
 trees; add saplings and it replants; give it a hoe and seeds and it farms too. No AI model
 is involved yet. It's plain game logic.
 
-The ready-to-use plugin file is `dist/settlements-0.3.0.jar`. You don't have to
+The ready-to-use plugin file is `dist/settlements-0.4.0.jar`. You don't have to
 build anything to try it.
 
 ---
@@ -51,7 +51,7 @@ It stops right away and creates `eula.txt`. Open that file in Notepad, change
 ```powershell
 cd C:\path\to\CraftBots\settlements\run
 mkdir plugins -Force
-copy ..\dist\settlements-0.3.0.jar plugins\
+copy ..\dist\settlements-0.4.0.jar plugins\
 java -Xmx4G -jar paper.jar --nogui
 ```
 
@@ -173,6 +173,43 @@ workers keep their items).
 
 Settlements are saved in `plugins\Settlements\settlements.yml`.
 
+## Part D: The Settlement Wand
+
+Type `/settle wand` to get it (a glowing blaze rod). Hold it and:
+
+| Do this | What happens |
+|---|---|
+| Right-click a villager | Selects that worker. A villager that isn't a worker yet gets hired (and joins the settlement it's in) |
+| Sneak + right-click a villager | Selects it and opens its menu |
+| Left-click a block | Corner 1 of a selection |
+| Right-click a block | Corner 2. The selection is outlined in green sparkles while you hold the wand |
+| Right-click a chest or barrel | Chest menu: make it the selected worker's delivery or pickup chest, or register it as settlement storage |
+| Right-click a bed | Makes it the selected worker's home |
+| Sneak + right-click anywhere else | The selected worker's menu (or the main menu if none is selected) |
+
+The selected worker has a small green sparkle above its head.
+
+**Worker menu:** start/stop, pick its zones (click to assign or remove), join a settlement, pick its delivery
+or pickup chest from the settlement's storage, set its workstation (then right-click the block), use your
+corners as its own area, full status, take back all its items, fire it.
+
+**Main menu:** list of all workers, settlement info, found a settlement where you stand, make a zone from your
+corners (pick forest, farm, mine or dig), settlement stock, clear corners.
+
+When something needs a name (a settlement, zone or storage), the menu closes and you type the name in chat.
+Type `cancel` to back out.
+
+The wand can't break blocks, so left-clicking is always safe.
+
+## Wand checks
+
+- [ ] `/settle wand` gives the wand; left- and right-clicking blocks shows the green outline
+- [ ] Right-clicking a new villager hires it; sneak + right-click opens its menu
+- [ ] Main menu > Make a zone: pick a type, type a name, and it shows up in the worker's Zones screen
+- [ ] Right-click a chest: set it as the delivery chest; register another as storage with a typed name
+- [ ] Right-click a bed sets the home; Workstation button + right-click a block sets the workstation
+- [ ] Start/Stop and Fire work from the menu
+
 ## Phase 3 checks
 
 - [ ] `/settle create` makes a settlement and `/settle info` shows it
@@ -223,5 +260,5 @@ cd C:\path\to\CraftBots\settlements
 .\gradlew.bat build
 ```
 
-The new jar is `build\libs\settlements-0.3.0.jar`. The first build downloads Gradle and the
+The new jar is `build\libs\settlements-0.4.0.jar`. The first build downloads Gradle and the
 Paper API, so it takes a few minutes.

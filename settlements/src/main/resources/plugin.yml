@@ -11,7 +11,7 @@ commands:
     permission: settlements.use
   settle:
     description: Found and manage settlements, zones and storage.
-    usage: /settle <create|pos1|pos2|zone|storage|info|stock|list|remove>
+    usage: /settle <wand|create|pos1|pos2|zone|storage|info|stock|list|remove>
     permission: settlements.use
 permissions:
   settlements.use:

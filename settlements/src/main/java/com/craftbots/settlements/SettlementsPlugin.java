@@ -22,6 +22,7 @@ public final class SettlementsPlugin extends JavaPlugin {
     private static SettlementsPlugin instance;
     private WorkerRegistry registry;
     private SettlementRegistry settlements;
+    private SettleCommand settleCommand;
     private final Map<UUID, Location[]> selections2 = new HashMap<>();
     private EventReporter reporter;
     private WorkerBrain brain;
@@ -45,12 +46,14 @@ public final class SettlementsPlugin extends JavaPlugin {
             pc.setTabCompleter(cmd);
         }
         SettleCommand settle = new SettleCommand(this);
+        settleCommand = settle;
         PluginCommand sc = getCommand("settle");
         if (sc != null) {
             sc.setExecutor(settle);
             sc.setTabCompleter(settle);
         }
         getServer().getPluginManager().registerEvents(new EquipListener(this), this);
+        getServer().getPluginManager().registerEvents(new WandListener(this), this);
 
         Bukkit.getScheduler().runTaskTimer(this, () -> {
             for (Worker w : registry.all().toArray(new Worker[0])) {
@@ -82,6 +85,10 @@ public final class SettlementsPlugin extends JavaPlugin {
 
     public static SettlementsPlugin instance() {
         return instance;
+    }
+
+    public SettleCommand settleCommand() {
+        return settleCommand;
     }
 
     public SettlementRegistry settlements() {

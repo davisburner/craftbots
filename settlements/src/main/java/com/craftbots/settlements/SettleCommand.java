@@ -22,7 +22,7 @@ import java.util.TreeMap;
 public final class SettleCommand implements TabExecutor {
 
     private static final List<String> SUBS = List.of(
-            "create", "pos1", "pos2", "zone", "unzone", "storage", "unstorage", "info", "stock", "list", "remove");
+            "wand", "create", "pos1", "pos2", "zone", "unzone", "storage", "unstorage", "info", "stock", "list", "remove");
 
     private final SettlementsPlugin plugin;
 
@@ -53,6 +53,12 @@ public final class SettleCommand implements TabExecutor {
             return true;
         }
         switch (sub) {
+            case "wand" -> {
+                for (org.bukkit.inventory.ItemStack rest : p.getInventory().addItem(Wand.create()).values()) {
+                    p.getWorld().dropItemNaturally(p.getLocation(), rest);
+                }
+                ok(p, "Here's your Settlement Wand. Sneak + right-click with it to open the menu.");
+            }
             case "create" -> create(p, args);
             case "pos1", "pos2" -> pos(p, sub.equals("pos1"));
             case "zone" -> zone(p, args);
@@ -234,6 +240,10 @@ public final class SettleCommand implements TabExecutor {
             return;
         }
         String name = args[1];
+        if (!name.matches("[A-Za-z0-9_-]{1,24}")) {
+            err(p, "Use letters, numbers, - or _ (up to 24) for the name.");
+            return;
+        }
         boolean replaced = s.zone(name) != null;
         if (replaced) s.zones.remove(s.zone(name).name().toLowerCase());
         s.zones.put(name.toLowerCase(), new Settlement.Zone(name, type, area));
@@ -266,11 +276,20 @@ public final class SettleCommand implements TabExecutor {
             err(p, "Usage: /settle storage <name>  (while looking at a chest or barrel)");
             return;
         }
-        Block b = p.getTargetBlockExact(6);
+        registerStorage(p, p.getTargetBlockExact(6), args[1]);
+    }
+
+    /** Register a container as named settlement storage. Used by the command and the wand. */
+    public void registerStorage(Player p, Block b, String name) {
         if (b == null || !(b.getState() instanceof Container)) {
             err(p, "Look at a chest or barrel (within 6 blocks).");
             return;
         }
+        if (!name.matches("[A-Za-z0-9_-]{1,24}")) {
+            err(p, "Use letters, numbers, - or _ (up to 24) for the name.");
+            return;
+        }
+        String[] args = {"storage", name};
         Settlement s = plugin.settlements().at(b.getLocation());
         if (s == null) {
             err(p, "That chest isn't inside a settlement.");
@@ -319,7 +338,7 @@ public final class SettleCommand implements TabExecutor {
     }
 
     private static void help(CommandSender s) {
-        line(s, "Settlements:");
+        line(s, "Settlements:  (/settle wand gives you a wand that does all of this by clicking)");
         line(s, "/settle create <name> [radius]  - found one around you (or the bell you look at)");
         line(s, "/settle pos1, /settle pos2, /settle zone <name> <forest|farm|mine|dig>  - mark a work zone");
         line(s, "/settle storage <name>  - register the chest you look at as storage");
