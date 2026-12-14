@@ -5,6 +5,7 @@ import * as cb from '../library/craftbot_skills.js';
 import { buildStructure, KNOWN_HOUSES } from '../library/craftbot_structures.js';
 import * as settle from '../library/craftbot_settlement.js';
 import * as explore from '../library/craftbot_explore.js';
+import * as seen from '../library/craftbot_seen.js';
 
 function asAction(label, fn, timeoutMins = 20, resume = false) {
     return async function (agent, ...args) {
@@ -150,18 +151,30 @@ export const toolActions = [
     },
     {
         name: '!findStructure',
-        description: 'Find the nearest structure or biome and (if travel is true) walk there: village, desert_temple, jungle_temple, witch_hut, igloo, pillager_outpost, shipwreck, ocean_ruin, ocean_monument, woodland_mansion, mineshaft, stronghold, ruined_portal, ancient_city, trail_ruins, trial_chambers, buried_treasure, or a biome like desert, plains, cherry_grove. Saves the spot so you can come back with !goToPlace.',
-        params: {
-            'place': { type: 'string', description: 'What to find, e.g. "village", "desert_temple" or "cherry_grove".' },
-            'travel': { type: 'boolean', description: 'true to go there now, false to only say where it is.' }
-        },
-        perform: asAction('findStructure', async (agent, place, travel) => {
-            await explore.findStructure(agent.bot, place, travel);
+        description: 'Explore on foot to find a structure or biome, recognizing it by its blocks: village, desert_temple, jungle_temple, witch_hut, igloo, pillager_outpost, ocean_monument, woodland_mansion, mineshaft, ruined_portal, ancient_city, trial_chambers, trail_ruins, or a biome like desert, plains, cherry_grove. Goes to places it has seen before first, and heads for the right biomes. Saves what it finds.',
+        params: { 'place': { type: 'string', description: 'What to find, e.g. "village", "desert_temple" or "cherry_grove".' } },
+        perform: asAction('findStructure', async (agent, place) => {
+            await seen.findStructure(agent.bot, place);
         }, 60, true)
     },
     {
+        name: '!whereSeen',
+        description: 'Answer "where did you see X?": the nearest places you remember seeing a block, ore, tree, animal, structure or biome, with distance and direction. Looks only in memory, no walking.',
+        params: { 'thing': { type: 'string', description: 'What to look up, e.g. "sheep", "iron", "sugar cane", "village", "desert".' } },
+        perform: async (agent, thing) => {
+            seen.lookAround(agent.bot);
+            return seen.describeSightings(agent.bot, thing);
+        }
+    },
+    {
+        name: '!whatSeen',
+        description: 'List the kinds of things you remember seeing (structures, biomes, animals, resources).',
+        params: {},
+        perform: async (agent) => seen.summary(agent.bot)
+    },
+    {
         name: '!scout',
-        description: 'Look for a block without mining it (an ore, sand, clay, any "log"...). Searches nearby, then explores, then reports where it is and saves the spot. To collect it instead, use !obtainItem.',
+        description: 'Look for a block without mining it (an ore, sand, clay, any "log"...). Checks places it saw it before, searches nearby, then explores, then reports where it is and saves the spot. To collect it instead, use !obtainItem.',
         params: { 'block_name': { type: 'string', description: 'Block to look for, e.g. "diamond_ore", "sand", "log".' } },
         perform: asAction('scout', async (agent, block_name) => {
             await explore.scoutBlock(agent.bot, String(block_name).toLowerCase().trim().replace(/\s+/g, '_'));

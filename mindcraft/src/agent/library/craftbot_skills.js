@@ -130,7 +130,7 @@ function invCount(bot, name) {
 }
 const itemId = name => registry.itemsByName[name]?.id;
 const itemName = id => registry.items[id]?.name || null;
-function blockSourcesFor(name) {
+export function blockSourcesFor(name) {
     const id = itemId(name);
     return registry.blocksArray.filter(b => b.drops && b.drops.some(d => (typeof d === 'object' ? d.drop?.id ?? d.id : d) === id)).map(b => b.name);
 }
@@ -529,6 +529,8 @@ const ORE_DEPTH = {
     coal: 48, raw_iron: 16, iron_ore: 16, raw_copper: 48, copper_ore: 48, raw_gold: -16, gold_ore: -16,
     redstone: -58, redstone_ore: -58, lapis_lazuli: 0, lapis_ore: 0, diamond: -58, diamond_ore: -58,
     emerald: 100, cobblestone: 50, cobbled_deepslate: -10, deepslate: -10,
+    // underground structures, for finding them on foot
+    mineshaft: 20, ancient_city: -51, trial_chambers: -30,
 };
 const isUndergroundTarget = name => ORE_DEPTH[name] !== undefined || /_ore$|^raw_/.test(name);
 const isNight = bot => { const t = bot.time?.timeOfDay ?? 0; return t > 12300 && t < 23500; };
@@ -556,6 +558,15 @@ export async function exploreStep(bot, name, step) {
         }
         log(bot, `Tunnelling ${dx ? (dx > 0 ? 'east' : 'west') : (dz > 0 ? 'south' : 'north')} at y=${Math.floor(pos.y)} to look for ${name}.`);
         return goalWithTimeout(bot, new pf.goals.GoalNearXZ(Math.floor(pos.x) + dx * 32, Math.floor(pos.z) + dz * 32, 2), 120);
+    }
+    // on the surface: head for a biome where it's common if one is in sight, otherwise keep
+    // walking the same way (craftbot_seen.js fills in ops.pickHeading)
+    const h = ops.pickHeading ? ops.pickHeading(bot, name) : null;
+    if (h) {
+        log(bot, `Walking ${h.why} to look for ${name}.`);
+        const ok = await goalWithTimeout(bot, new pf.goals.GoalNearXZ(Math.floor(pos.x + h.dx * 80), Math.floor(pos.z + h.dz * 80), 4), 90);
+        if (bot.entity.position.distanceTo(pos) < 20) bot._cbHeading = (bot._cbHeading ?? 0) + Math.PI / 2; // blocked: turn
+        return ok;
     }
     log(bot, `Walking ${dx ? (dx > 0 ? 'east' : 'west') : (dz > 0 ? 'south' : 'north')} to look for ${name}.`);
     return goalWithTimeout(bot, new pf.goals.GoalNearXZ(Math.floor(pos.x) + dx * 80, Math.floor(pos.z) + dz * 80, 4), 90);
@@ -600,7 +611,8 @@ async function prepareInner(bot, cache) {
 }
 
 // Called by gather() when nothing is in range.
-export async function exploreFor(bot, name, cache, tryFind) {
+export async function exploreFor(bot, name, cache, tryFind, maxSteps = 6) {
+    registry = bot.registry;
     const home = bot.entity.position.clone();
     // bring a pickaxe good enough for the ore before heading underground
     const tool = TOOL_FOR[name];
@@ -609,9 +621,11 @@ export async function exploreFor(bot, name, cache, tryFind) {
         const hasGoodEnough = PICK_TIERS.slice(tier).some(p => invCount(bot, p) > 0);
         if (!hasGoodEnough && !await obtainItem(bot, tool, 1, 0, cache)) log(bot, `Going without a ${tool}.`);
     }
+    // somewhere we've seen it before? go there first (craftbot_seen.js fills in ops.recall)
+    if (ops.recall && await ops.recall(bot, name, tryFind)) return true;
     if (!cache.has('prepared')) { cache.set('prepared', true); await prepareForTrip(bot, cache); }
     bot._cbExplored = true;
-    for (let step = 0; step < 6; step++) {
+    for (let step = 0; step < maxSteps; step++) {
         if (bot.interrupt_code) return false;
         if (isNight(bot) && !isUndergroundTarget(name)) {
             log(bot, `It's getting dark, heading back instead of searching for ${name}.`);

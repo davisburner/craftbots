@@ -77,11 +77,15 @@ The storage spot is remembered while the bot runs. To keep it between restarts, 
 
 ## Exploring
 
+CraftBot doesn't use `/locate`. It explores on foot with some general know-how: ores at the depths where they're common, animals and blocks in the biomes where they spawn (sheep on plains, sand in deserts, clay in swamps...), and structures recognized by their blocks (a bell for a village, blue terracotta for a desert temple, trial spawners for trial chambers, and so on). Every 10 seconds it notes what's around it (ores, trees, sand, animals, biomes, structures) in `bots/CraftBot/craftbot_seen.json`, and goes back to those spots first when it needs something.
+
 | Command | What it does |
 |---|---|
-| `!findStructure("village", true)` | Finds the nearest structure or biome with `/locate` (CraftBot must be op) and walks there in hops, going around obstacles. `false` only says where it is. Works for village, desert_temple, jungle_temple, witch_hut, igloo, pillager_outpost, shipwreck, ocean_ruin, ocean_monument, woodland_mansion, mineshaft, stronghold, ruined_portal, ancient_city, trail_ruins, trial_chambers, buried_treasure, and biomes like desert or cherry_grove. Trips are limited to 5,000 blocks. |
-| `!scout("diamond_ore")` | Looks for a block without mining it (searches nearby, then explores), then reports and saves where it is. |
-| `!markPlace("mine")`, `!goToPlace("village")`, `!listPlaces` | Saved places, kept after restarts. Everything it finds is saved automatically. |
+| `!whereSeen("sheep")` | Where it remembers seeing something, nearest first, with distance and direction. |
+| `!whatSeen` | Everything it remembers seeing, grouped. |
+| `!findStructure("village")` | Goes to a remembered one, or explores toward the right biome until it spots one. Works for village, desert_temple, jungle_temple, witch_hut, igloo, pillager_outpost, ocean_monument, woodland_mansion, mineshaft, ruined_portal, ancient_city, trial_chambers, trail_ruins, and biomes like desert or cherry_grove. Not strongholds (they need eyes of ender) or buried treasure. |
+| `!scout("diamond_ore")` | Looks for a block without mining it, then reports and saves where it is. |
+| `!markPlace("mine")`, `!goToPlace("village")`, `!listPlaces` | Saved places, kept after restarts. Structures it spots are saved automatically. |
 | `!fillMap` | Makes a map (paper and a compass), walks the 128 x 128 area it covers so it fills in, then gives it to you. |
 
 ## Settlements plugin

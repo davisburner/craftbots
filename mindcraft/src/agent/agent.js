@@ -1,4 +1,5 @@
 import { setupThinking, setThinking } from './craftbot_thinking.js'; // CraftBots
+import { startSeenRecorder } from './library/craftbot_seen.js'; // CraftBots
 import { History } from './history.js';
 import { Coder } from './coder.js';
 import { VisionInterpreter } from './vision/vision_interpreter.js';
@@ -119,6 +120,7 @@ export class Agent {
                 
                 console.log(`${this.name} spawned.`);
                 setupThinking(this.bot, this.name); // CraftBots
+                startSeenRecorder(this.bot); // CraftBots: remember what it sees
                 this.clearBotLogs();
               
                 this._setupEventHandlers(save_data, init_message);

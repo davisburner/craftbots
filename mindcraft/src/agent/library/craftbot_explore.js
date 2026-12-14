@@ -1,4 +1,5 @@
-// CraftBots: long trips, finding structures and resources, and filling in maps.
+// CraftBots: long trips, saved places, scouting for resources and filling in maps.
+// (Finding structures on foot is in craftbot_seen.js.)
 import pf from 'mineflayer-pathfinder';
 import Vec3 from 'vec3';
 import * as skills from './skills.js';
@@ -63,104 +64,6 @@ export function placeNames(bot) {
     const names = Object.entries(spots).map(([k, v]) => `${k} (${v.x}, ${v.y}, ${v.z})`);
     if (home) names.unshift(`home (${home.x}, ${home.y}, ${home.z})`);
     return names.length ? names.join(', ') : 'none yet';
-}
-
-// ---------------------------------------------------------------- structures and biomes
-
-// Friendly names -> /locate ids. Tags (#) cover every variant; the ids after them are fallbacks.
-export const STRUCTURES = {
-    village: ['#minecraft:village', 'minecraft:village_plains', 'minecraft:village_desert', 'minecraft:village_savanna', 'minecraft:village_taiga', 'minecraft:village_snowy'],
-    desert_temple: ['minecraft:desert_pyramid'],
-    jungle_temple: ['minecraft:jungle_pyramid'],
-    witch_hut: ['minecraft:swamp_hut'],
-    igloo: ['minecraft:igloo'],
-    pillager_outpost: ['minecraft:pillager_outpost'],
-    shipwreck: ['#minecraft:shipwreck', 'minecraft:shipwreck', 'minecraft:shipwreck_beached'],
-    ocean_ruin: ['#minecraft:ocean_ruin', 'minecraft:ocean_ruin_cold', 'minecraft:ocean_ruin_warm'],
-    ocean_monument: ['minecraft:monument'],
-    woodland_mansion: ['minecraft:mansion'],
-    mineshaft: ['#minecraft:mineshaft', 'minecraft:mineshaft', 'minecraft:mineshaft_mesa'],
-    stronghold: ['minecraft:stronghold'],
-    ruined_portal: ['#minecraft:ruined_portal', 'minecraft:ruined_portal'],
-    ancient_city: ['minecraft:ancient_city'],
-    trail_ruins: ['minecraft:trail_ruins'],
-    trial_chambers: ['minecraft:trial_chambers'],
-    buried_treasure: ['minecraft:buried_treasure'],
-};
-const ALIASES = {
-    desert_pyramid: 'desert_temple', pyramid: 'desert_temple', temple: 'desert_temple',
-    jungle_pyramid: 'jungle_temple', swamp_hut: 'witch_hut', outpost: 'pillager_outpost',
-    monument: 'ocean_monument', mansion: 'woodland_mansion', portal: 'ruined_portal',
-    trial_chamber: 'trial_chambers', trail_ruin: 'trail_ruins', ruin: 'trail_ruins', treasure: 'buried_treasure', city: 'ancient_city', ruins: 'trail_ruins',
-};
-
-export function normalizePlaceType(text) {
-    const t = String(text || '').toLowerCase().replace(/^minecraft:/, '').replace(/^((a|an|the|nearest|closest)\s+)+/, '')
-        .replace(/[^a-z_ ]/g, '').trim().replace(/\s+/g, '_');
-    for (const c of [t, t.replace(/s$/, ''), t.replace(/_ruin$/, '_ruins')]) {
-        if (STRUCTURES[c]) return { kind: 'structure', key: c };
-        if (ALIASES[c]) return { kind: 'structure', key: ALIASES[c] };
-    }
-    if (/_villages?$/.test(t)) return { kind: 'structure', key: 'village' };
-    return { kind: 'biome', key: t }; // desert, plains, cherry_grove, ...
-}
-
-const LOCATE_DONE = /nearest|could not find|no structure|no biome|unknown|incorrect|invalid|not find/i;
-
-// Returns { x, y?, z, distance } or null. Needs op.
-export async function locate(bot, placeText) {
-    const { kind, key } = normalizePlaceType(placeText);
-    const ids = kind === 'structure' ? STRUCTURES[key] : [`minecraft:${key}`];
-    let best = null, lastReply = '';
-    for (const id of ids) {
-        const lines = await cb.serverCommand(bot, `/locate ${kind} ${id}`, { waitMs: 12000, until: LOCATE_DONE });
-        const hit = parseLocate(lines);
-        lastReply = lines.find(l => LOCATE_DONE.test(l)) || lines[0] || lastReply;
-        if (hit && (!best || hit.distance < best.distance)) best = hit;
-        if (hit && id.startsWith('#')) break; // the tag already picked the nearest variant
-    }
-    if (!best) {
-        if (/unknown|incorrect|permission|not allowed/i.test(lastReply) || !lastReply) {
-            log(bot, `I couldn't look up ${key.replace(/_/g, ' ')}${lastReply ? `: ${lastReply}` : ' (no answer; /locate needs me to be op)'}.`);
-        } else {
-            log(bot, `There's no ${key.replace(/_/g, ' ')} anywhere near.`);
-        }
-        return null;
-    }
-    return { ...best, kind, key };
-}
-
-export function parseLocate(lines) {
-    for (const l of lines) {
-        const m = l.match(/\[(-?\d+),\s*(~|-?\d+),\s*(-?\d+)\][^(]*\((\d+) blocks? away\)/);
-        if (m) return { x: +m[1], y: m[2] === '~' ? null : +m[2], z: +m[3], distance: +m[4] };
-    }
-    return null;
-}
-
-export async function findStructure(bot, placeText, travel = true) {
-    const found = await locate(bot, placeText);
-    if (!found) return false;
-    const name = found.key;
-    const label = name.replace(/_/g, ' ');
-    // reuse the saved name if it's the same spot, otherwise village_2, village_3...
-    let key = name;
-    for (let n = 2; ; n++) {
-        const spot = cb.listPlaces(bot).spots[key];
-        if (!spot || Math.hypot(spot.x - found.x, spot.z - found.z) <= 96) break;
-        key = `${name}_${n}`;
-    }
-    const surfaceY = found.y ?? Math.floor(bot.entity.position.y);
-    cb.savePlace(bot, key, new Vec3(found.x, surfaceY, found.z), found.kind);
-    log(bot, `The nearest ${label} is at ${found.x}, ${found.z}, ${found.distance} blocks away. Saved it as "${key}".`);
-    if (!travel) return true;
-    const ok = await travelTo(bot, found.x, found.z, { label: `the ${label}`, arriveWithin: found.kind === 'structure' ? 12 : 4 });
-    if (ok) {
-        const p = bot.entity.position;
-        cb.savePlace(bot, key, p, found.kind); // now with the real height
-        log(bot, `I made it to the ${label} at ${Math.floor(p.x)}, ${Math.floor(p.y)}, ${Math.floor(p.z)}.`);
-    }
-    return ok;
 }
 
 // ---------------------------------------------------------------- resources
