@@ -98,7 +98,16 @@ CraftBot doesn't use `/locate`. It explores on foot with some general know-how: 
 | `!settlementOrder("", "oak_planks", 64)` | Places a `/settle order`. 0 cancels. |
 | `!setMode("settlement_helper", true)` | Every 10 minutes when idle (and not at night), checks the nearest settlement within 200 blocks and helps if anything is short. Off by default. |
 
-CraftBot reads the plugin through its own `/settle` and `/worker` commands, so it must be op.
+### Manager (Settlements 0.8.0+)
+
+| Command | What it does |
+|---|---|
+| `!manageSettlement("Riverside", true)` | CraftBot becomes the settlement's manager (`/settle manager`), so worker problem reports come to it. Every 3 minutes, or right after a report, it assigns workers with no zone to the least busy zone of their type, gives workers without a chest the storage chest, puts homeless workers in free house beds, and tells you about problems it can't fix (at most every 10 minutes each). When idle in daytime it hands out tools and brings materials for orders and building sites. It keeps managing after a restart. `false` stops it. |
+| `!managerReport` | Who's doing what, orders, building sites, beds and tools wanted. |
+| `!settlementBuild("hut", "house")` | Places a construction site for a saved blueprint in front of it, facing the way it looks. Builders (a worker with a brick) build it. |
+| `!settlementZone("field", "farm", 21)` | Marks a forest, farm, mine or dig zone centred on it. |
+
+CraftBot reads the plugin through its own `/settle` and `/worker` commands (and `/settle api` for managing), so it must be op.
 
 ## Notes
 

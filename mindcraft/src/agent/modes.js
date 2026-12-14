@@ -1,6 +1,7 @@
 import * as skills from './library/skills.js';
 import { unstuck as cbUnstuck, retreat as cbRetreat, getHome as cbGetHome, setHome as cbSetHome, goHome as cbGoHome, isNight as cbIsNight } from './library/craftbot_skills.js'; // CraftBots
 import { needsHelp as cbNeedsHelp, helpSettlement as cbHelpSettlement } from './library/craftbot_settlement.js';
+import { managed as cbManaged, quickRound as cbQuickRound, workRound as cbWorkRound } from './library/craftbot_manager.js';
 import * as world from './library/world.js';
 import * as mc from '../utils/mcdata.js';
 import settings from './settings.js'
@@ -301,7 +302,7 @@ const modes_list = [
         next_check: 0,
         update: async function (agent) {
             const bot = agent.bot;
-            if (!bot.entity || Date.now() < this.next_check || cbIsNight(bot)) return;
+            if (!bot.entity || Date.now() < this.next_check || cbIsNight(bot) || cbManaged(bot)) return; // the manager mode covers it
             this.next_check = Date.now() + 10 * 60 * 1000;
             // the check takes a few seconds of chat commands: don't hold up the other modes
             cbNeedsHelp(bot).catch(() => null).then(name => {
@@ -309,6 +310,30 @@ const modes_list = [
                 say(agent, `${name} is short on a few things. I'll go help.`);
                 execute(this, agent, async () => { await cbHelpSettlement(bot, name); });
             });
+        }
+    },
+    {
+        name: 'settlement_manager',
+        description: 'While managing a settlement: every 3 minutes (sooner after a problem report) fix zones, delivery chests and beds, tell the player about problems, and when idle in daytime bring tools and materials.',
+        interrupts: [],
+        on: true,
+        active: false,
+        next_check: 0,
+        busy: false,
+        update: async function (agent) {
+            const bot = agent.bot;
+            if (!bot.entity || this.busy || Date.now() < this.next_check || !cbManaged(bot)) return;
+            bot._cbOnEvent = () => { this.next_check = Math.min(this.next_check, Date.now() + 5000); };
+            this.next_check = Date.now() + 3 * 60 * 1000;
+            this.busy = true; // the round is a few seconds of chat commands: don't hold up the other modes
+            cbQuickRound(bot).then(out => {
+                if (out.done.length) console.log('CraftBots manager:', out.done.join('; '));
+                for (const t of out.tell.slice(0, 3)) say(agent, t);
+                if (out.needWork && agent.isIdle() && !cbIsNight(bot)) {
+                    execute(this, agent, async () => { await cbWorkRound(bot); });
+                }
+            }).catch(err => console.warn('CraftBots manager round failed:', err.message))
+              .finally(() => { this.busy = false; });
         }
     },
     {

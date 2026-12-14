@@ -6,6 +6,7 @@ import { buildStructure, KNOWN_HOUSES } from '../library/craftbot_structures.js'
 import * as settle from '../library/craftbot_settlement.js';
 import * as explore from '../library/craftbot_explore.js';
 import * as seen from '../library/craftbot_seen.js';
+import * as manager from '../library/craftbot_manager.js';
 
 function asAction(label, fn, timeoutMins = 20, resume = false) {
     return async function (agent, ...args) {
@@ -148,6 +149,47 @@ export const toolActions = [
         perform: asAction('giveWorker', async (agent, worker_name, item_name) => {
             await settle.giveWorker(agent.bot, worker_name, item_name);
         }, 20)
+    },
+    {
+        name: '!manageSettlement',
+        description: 'Start (true) or stop (false) managing a settlement: you get its problem reports, fix zones, delivery chests and beds, hand workers tools, bring materials for orders and building sites, and tell the player about anything you can\'t fix. Keeps going after restarts. Use "" for the nearest settlement.',
+        params: {
+            'settlement': { type: 'string', description: 'Settlement name, or "" for the nearest one.' },
+            'on': { type: 'boolean', description: 'true to start managing, false to stop.' }
+        },
+        perform: async (agent, settlement, on) => {
+            if (!on) return await manager.stopManaging(agent.bot);
+            return await manager.startManaging(agent.bot, settlement, agent.last_sender);
+        }
+    },
+    {
+        name: '!managerReport',
+        description: 'Report on the settlement you manage: what each worker is doing, orders, building sites, beds and tools wanted.',
+        params: {},
+        perform: async (agent) => await manager.managerReport(agent.bot)
+    },
+    {
+        name: '!settlementBuild',
+        description: 'Place a construction site for a saved blueprint just in front of you, facing the way you look. The settlement\'s builder (a worker with a brick) builds it. building_type registers it when done: house, warehouse, workshop, lumberyard, farm, townhall, or "" for none.',
+        params: {
+            'blueprint': { type: 'string', description: 'Blueprint name (saved with /settle blueprint save).' },
+            'building_type': { type: 'string', description: 'house, warehouse, workshop, lumberyard, farm, townhall, or "".' }
+        },
+        perform: async (agent, blueprint, building_type) => await manager.placeBuildSite(agent.bot, blueprint, String(building_type || '').trim())
+    },
+    {
+        name: '!settlementZone',
+        description: 'Mark a work zone for settlement workers, centred where you stand: forest (lumberjacks), farm (farmers), mine (miners dig down a few layers) or dig (diggers).',
+        params: {
+            'name': { type: 'string', description: 'Zone name, e.g. "northwoods".' },
+            'type': { type: 'string', description: 'forest, farm, mine or dig.' },
+            'size': { type: 'int', description: 'Width in blocks (5 to 97).', domain: [5, 97] }
+        },
+        perform: async (agent, name, type, size) => {
+            const t = String(type).toLowerCase().trim();
+            if (!['forest', 'farm', 'mine', 'dig'].includes(t)) return 'Zone type must be forest, farm, mine or dig.';
+            return await manager.markZone(agent.bot, String(name).trim().replace(/\s+/g, '_'), t, size);
+        }
     },
     {
         name: '!findStructure',
