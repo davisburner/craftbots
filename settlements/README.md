@@ -5,7 +5,7 @@ them decide which jobs** (like the old Clay Soldiers mod). Give one an axe and i
 trees; add saplings and it replants; give it a hoe and seeds and it farms too. No AI model
 is involved yet. It's plain game logic.
 
-The ready-to-use plugin file is `dist/settlements-0.8.0.jar`. You don't have to
+The ready-to-use plugin file is `dist/settlements-0.8.1.jar`. You don't have to
 build anything to try it.
 
 ---
@@ -51,7 +51,7 @@ It stops right away and creates `eula.txt`. Open that file in Notepad, change
 ```powershell
 cd C:\path\to\CraftBots\settlements\run
 mkdir plugins -Force
-copy ..\dist\settlements-0.8.0.jar plugins\
+copy ..\dist\settlements-0.8.1.jar plugins\
 java -Xmx4G -jar paper.jar --nogui
 ```
 
@@ -277,6 +277,10 @@ Save any building as a blueprint, then have builder workers put up copies of it.
    `/settle pos2` (or the wand). Start at the **floor**, not the ground under it, and include
    the roof.
 2. Face the building's front door and type `/settle blueprint save house`.
+   Blocks workers can't collect without silk touch or shears are fixed up for you: grass
+   blocks, podzol, mycelium, paths and farmland become dirt, ores become cobblestone, and
+   loose plants (short grass, ferns, vines, snow layers), leaves,
+   cobwebs, ice, coral and sculk are left out. Older blueprints get the same treatment when loaded.
 3. `/settle blueprint list` shows your blueprints; `/settle blueprint info house` lists the
    materials one copy needs.
 
@@ -439,5 +443,5 @@ cd C:\path\to\CraftBots\settlements
 .\gradlew.bat build
 ```
 
-The new jar is `build\libs\settlements-0.8.0.jar`. The first build downloads Gradle and the
+The new jar is `build\libs\settlements-0.8.1.jar`. The first build downloads Gradle and the
 Paper API, so it takes a few minutes.

@@ -2,6 +2,7 @@ package com.craftbots.settlements;
 
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
+import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Block;
 import org.bukkit.block.BlockFace;
@@ -56,7 +57,9 @@ public final class Blueprint {
                 for (int z = minZ; z <= maxZ; z++) {
                     Block b = world.getBlockAt(x, y, z);
                     if (b.getType().isAir()) continue;
-                    out.add(new Entry(x - minX, y - minY, z - minZ, b.getBlockData().clone()));
+                    BlockData d = gatherable(b.getBlockData().clone());
+                    if (d == null) continue;
+                    out.add(new Entry(x - minX, y - minY, z - minZ, d));
                 }
             }
         }
@@ -100,6 +103,38 @@ public final class Blueprint {
         return m == Material.WATER || m == Material.LAVA || m == Material.BUBBLE_COLUMN || m == Material.FIRE
                 || m == Material.SOUL_FIRE || m == Material.BEDROCK || m == Material.LIGHT || m == Material.BARRIER
                 || m == Material.STRUCTURE_VOID || m == Material.MOVING_PISTON || m == Material.PISTON_HEAD;
+    }
+
+    /**
+     * Blocks workers can't get without silk touch or shears are swapped for one they can
+     * (grass block, podzol, mycelium, path, farmland become dirt; an ore becomes stone or
+     * deepslate), and loose plants and other things nobody needs to build are dropped
+     * (short grass, ferns, vines, snow layers, leaves, cobwebs, ice, coral, sculk...).
+     * Returns the block to build, or null to leave the spot empty.
+     */
+    public static BlockData gatherable(BlockData d) {
+        Material m = d.getMaterial();
+        String n = m.name();
+        if (m == Material.GRASS_BLOCK || m == Material.PODZOL || m == Material.MYCELIUM
+                || m == Material.DIRT_PATH || m == Material.FARMLAND) return Material.DIRT.createBlockData();
+        if (n.endsWith("_ORE") && m != Material.NETHER_GOLD_ORE && m != Material.NETHER_QUARTZ_ORE)
+            return (n.startsWith("DEEPSLATE_") ? Material.COBBLED_DEEPSLATE : Material.COBBLESTONE).createBlockData();
+        if (n.startsWith("NETHER_") && n.endsWith("_ORE")) return Material.NETHERRACK.createBlockData();
+        if (n.startsWith("INFESTED_")) {
+            Material base = Material.matchMaterial(n.substring("INFESTED_".length()));
+            return base != null && base.isBlock() ? base.createBlockData() : null;
+        }
+        if (Tag.REPLACEABLE.isTagged(m) || Tag.LEAVES.isTagged(m) || Tag.CORAL_BLOCKS.isTagged(m)
+                || Tag.CORALS.isTagged(m) || Tag.WALL_CORALS.isTagged(m)) return null;
+        if (n.contains("SCULK") || n.endsWith("AMETHYST_BUD") || n.endsWith("_MUSHROOM_BLOCK")) return null;
+        return switch (m) {
+            case COBWEB, ICE, PACKED_ICE, BLUE_ICE, BUDDING_AMETHYST, AMETHYST_CLUSTER, MUSHROOM_STEM,
+                 TURTLE_EGG, SNIFFER_EGG, FROGSPAWN, SPAWNER, TRIAL_SPAWNER, VAULT, REINFORCED_DEEPSLATE,
+                 END_PORTAL_FRAME, NETHER_PORTAL, END_PORTAL, END_GATEWAY, BEE_NEST, SUSPICIOUS_SAND,
+                 SUSPICIOUS_GRAVEL, CHORUS_PLANT, KELP_PLANT, BAMBOO_SAPLING, BIG_DRIPLEAF_STEM,
+                 TWISTING_VINES_PLANT, WEEPING_VINES_PLANT, CAVE_VINES_PLANT, POWDER_SNOW -> null;
+            default -> d;
+        };
     }
 
     /** The item used up to place this block, or null if it comes free (top half of a door, head of a bed). */
@@ -167,7 +202,9 @@ public final class Blueprint {
             if (p.length != 4) continue;
             int i = Integer.parseInt(p[3]);
             if (i < 0 || i >= palette.size() || palette.get(i) == null) continue;
-            out.add(new Entry(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]), palette.get(i)));
+            BlockData d = gatherable(palette.get(i)); // older blueprints may still hold grass, leaves, ores...
+            if (d == null) continue;
+            out.add(new Entry(Integer.parseInt(p[0]), Integer.parseInt(p[1]), Integer.parseInt(p[2]), d));
         }
         String name = yml.getString("name", file.getName().replace(".yml", ""));
         return new Blueprint(name, size.get(0), size.get(1), size.get(2), yml.getInt("facing", 0), out);
