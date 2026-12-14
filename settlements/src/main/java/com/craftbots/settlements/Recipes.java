@@ -147,11 +147,19 @@ public final class Recipes {
         if (depth >= MAX_DEPTH) return null;
         for (Parsed recipe : recipes) {
             int crafts = (needed + recipe.amount() - 1) / recipe.amount();
+            // Hand out what storage has slot by slot; whatever slots stay empty are the missing ingredients.
+            Map<Material, Integer> left = new HashMap<>(usable);
             Map<List<Material>, Integer> missing = new LinkedHashMap<>();
             for (List<Material> allowed : recipe.slots()) {
-                boolean have = false;
-                for (Material x : allowed) if (usable.getOrDefault(x, 0) > 0) have = true;
-                if (!have) missing.merge(allowed, 1, Integer::sum);
+                Material got = null;
+                for (Material x : allowed) {
+                    if (left.getOrDefault(x, 0) > 0) {
+                        got = x;
+                        break;
+                    }
+                }
+                if (got == null) missing.merge(allowed, 1, Integer::sum);
+                else left.merge(got, -1, Integer::sum);
             }
             for (Map.Entry<List<Material>, Integer> e : missing.entrySet()) {
                 for (Material x : e.getKey()) {

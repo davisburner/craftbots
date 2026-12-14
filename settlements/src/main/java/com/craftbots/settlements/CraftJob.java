@@ -123,8 +123,20 @@ public final class CraftJob implements Job {
                     "My inventory is full, so I can't fetch ingredients.", v.getLocation());
             return null;
         }
-        Recipes.CraftPlan plan = Recipes.planCraft(s.orders, Storage.count(sources));
-        if (plan == null) return null;
+        Map<Material, Integer> stock = Storage.count(sources);
+        Recipes.CraftPlan plan = Recipes.planCraft(s.orders, stock);
+        if (plan == null) {
+            java.util.List<String> stuck = new java.util.ArrayList<>();
+            for (Map.Entry<Material, Integer> o : s.orders.entrySet()) {
+                if (stock.getOrDefault(o.getKey(), 0) < o.getValue() && Recipes.craftable(o.getKey())) stuck.add(Items.pretty(o.getKey()));
+            }
+            if (!stuck.isEmpty()) {
+                plugin.reporter().report(w, EventReporter.Kind.PROBLEM, "CANT_CRAFT",
+                        "Not enough ingredients in storage for: " + String.join(", ", stuck)
+                                + ". (Items that have their own order are only used above that amount.)", v.getLocation());
+            }
+            return null;
+        }
         w.craft = plan;
         w.fetchedFrom.clear();
         Block from = Storage.mostOf(sources, m -> plan.perBatch().containsKey(m));
