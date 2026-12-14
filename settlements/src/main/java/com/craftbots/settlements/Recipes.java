@@ -155,7 +155,8 @@ public final class Recipes {
             }
             for (Map.Entry<List<Material>, Integer> e : missing.entrySet()) {
                 for (Material x : e.getKey()) {
-                    CraftPlan sub = planFor(x, e.getValue() * crafts, usable, depth + 1, visited, order);
+                    // Make a useful batch of the in-between item (e.g. 16 sticks), not just enough for one craft.
+                    CraftPlan sub = planFor(x, Math.max(e.getValue() * crafts, 16), usable, depth + 1, visited, order);
                     if (sub != null) return sub;
                 }
             }

@@ -64,6 +64,7 @@ public final class Worker {
     // production (Phase 5)
     public List<SupplyJob.Want> wants = List.of();   // what a supply trip is fetching
     public Recipes.CraftPlan craft;                  // what the crafter is making
+    public String craftProblem;
     public final Set<Block> fetchedFrom = new HashSet<>();
     public int mode;                                 // job-specific step (fetch / craft / load / take)
     public Material smeltInput;

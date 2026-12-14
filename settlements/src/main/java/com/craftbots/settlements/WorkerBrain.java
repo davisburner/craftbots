@@ -156,7 +156,9 @@ public final class WorkerBrain {
     public static boolean hasItem(Villager v, Material... types) {
         for (Material m : types) {
             if (v.getEquipment().getItemInMainHand().getType() == m) return true;
-            if (v.getInventory().contains(m)) return true;
+            for (ItemStack it : v.getInventory().getContents()) {
+                if (!Items.isEmpty(it) && it.getType() == m && !Items.isProduct(it)) return true;
+            }
         }
         return false;
     }
@@ -335,6 +337,10 @@ public final class WorkerBrain {
         int n = 0;
         for (ItemStack it : v.getInventory().getContents()) {
             if (Items.isEmpty(it)) continue;
+            if (Items.isProduct(it)) {
+                n += it.getAmount(); // made for storage: always delivered
+                continue;
+            }
             int k = keep.computeIfAbsent(it.getType(), m -> keepAmount(v, w, m));
             int give = Math.max(0, it.getAmount() - k);
             keep.put(it.getType(), Math.max(0, k - it.getAmount()));
@@ -344,7 +350,11 @@ public final class WorkerBrain {
     }
 
     private int keepAmount(Villager v, Worker w, Material m) {
-        if (Items.isTool(m)) return Integer.MAX_VALUE;
+        if (Items.isTool(m)) {
+            // Keep tools its jobs use (axe, hoe, pickaxe, shovel); hand in anything else, like swords.
+            for (Job j : jobs) if (j.toolTag() != null && j.toolTag().isTagged(m)) return Integer.MAX_VALUE;
+            return 0;
+        }
         int k = 0;
         for (Job j : equippedJobs(v)) k = Math.max(k, j.keepFor(w, plugin, m));
         return k;
@@ -533,12 +543,16 @@ public final class WorkerBrain {
         for (int i = 0; i < mine.getSize(); i++) {
             ItemStack it = mine.getItem(i);
             if (Items.isEmpty(it)) continue;
-            int keep = keepLeft.computeIfAbsent(it.getType(), m -> keepAmount(v, w, m));
-            int keepHere = Math.min(keep, it.getAmount());
-            keepLeft.put(it.getType(), keep == Integer.MAX_VALUE ? keep : keep - keepHere);
+            boolean product = Items.isProduct(it);
+            int keepHere = 0;
+            if (!product) {
+                int keep = keepLeft.computeIfAbsent(it.getType(), m -> keepAmount(v, w, m));
+                keepHere = Math.min(keep, it.getAmount());
+                keepLeft.put(it.getType(), keep == Integer.MAX_VALUE ? keep : keep - keepHere);
+            }
             int offered = it.getAmount() - keepHere;
             if (offered <= 0) continue;
-            ItemStack give = it.clone();
+            ItemStack give = Items.unmark(it);
             give.setAmount(offered);
             int leftover = chestInv.addItem(give).values().stream().mapToInt(ItemStack::getAmount).sum();
             int moved = offered - leftover;

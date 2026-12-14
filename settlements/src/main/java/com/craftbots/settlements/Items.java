@@ -30,8 +30,30 @@ public final class Items {
         return it == null || it.isEmpty();
     }
 
+    /** True for a usable tool of this kind. Items a crafter made for storage don't count. */
     public static boolean is(ItemStack it, Tag<Material> tag) {
-        return !isEmpty(it) && tag.isTagged(it.getType());
+        return !isEmpty(it) && tag.isTagged(it.getType()) && !isProduct(it);
+    }
+
+    // ---- products: things a crafter or smelter made, on their way to storage ----
+
+    private static final org.bukkit.NamespacedKey PRODUCT = new org.bukkit.NamespacedKey("settlements", "product");
+
+    public static ItemStack markProduct(ItemStack it) {
+        it.editMeta(m -> m.getPersistentDataContainer().set(PRODUCT, org.bukkit.persistence.PersistentDataType.BYTE, (byte) 1));
+        return it;
+    }
+
+    public static boolean isProduct(ItemStack it) {
+        return !isEmpty(it) && it.hasItemMeta()
+                && it.getItemMeta().getPersistentDataContainer().has(PRODUCT, org.bukkit.persistence.PersistentDataType.BYTE);
+    }
+
+    /** The same item without the product mark, so it stacks with normal ones in a chest. */
+    public static ItemStack unmark(ItemStack it) {
+        ItemStack c = it.clone();
+        if (isProduct(c)) c.editMeta(m -> m.getPersistentDataContainer().remove(PRODUCT));
+        return c;
     }
 
     public static boolean isTool(Material m) {

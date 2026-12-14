@@ -106,9 +106,23 @@ public final class CraftJob implements Job {
                 w.actionsThisTrip = 0;
                 return station(w);
             }
-            w.craft = null; // ingredients vanished; leftovers get delivered
+            w.craft = null; // couldn't gather even one craft's worth; leftovers get delivered
+            if (!w.fetchedFrom.isEmpty()) {
+                w.fetchedFrom.clear();
+                w.nextScan.put(id(), System.currentTimeMillis() + 30_000L);
+                plugin.reporter().report(w, EventReporter.Kind.PROBLEM, "CRAFT_STUCK",
+                        "I couldn't carry enough to craft " + Items.pretty(plan.output())
+                                + (v.getInventory().firstEmpty() == -1 ? " (my inventory is full)" : "")
+                                + ". I'll try again in 30 seconds.", v.getLocation());
+                return null;
+            }
         }
         if (s.orders.isEmpty()) return null;
+        if (v.getInventory().firstEmpty() == -1) {
+            plugin.reporter().report(w, EventReporter.Kind.PROBLEM, "CRAFT_STUCK",
+                    "My inventory is full, so I can't fetch ingredients.", v.getLocation());
+            return null;
+        }
         Recipes.CraftPlan plan = Recipes.planCraft(s.orders, Storage.count(sources));
         if (plan == null) return null;
         w.craft = plan;
@@ -146,22 +160,46 @@ public final class CraftJob implements Job {
             w.fetchedFrom.add(w.target);
             return Step.DONE;
         }
-        // CRAFT: one craft per second.
+        // CRAFT: up to 8 crafts per second, so a stack of planks becomes sticks in a few seconds.
         if (++w.progress < 2) return Step.CONTINUE;
         w.progress = 0;
-        if (canCraft(v, plan) < 1 || plan.batches() < 1) return finish(v, w);
-        for (Map.Entry<Material, Integer> e : plan.perBatch().entrySet()) {
-            Storage.remove(v.getInventory(), e.getKey(), e.getValue());
+        int n = Math.min(Math.min(8, plan.batches()), canCraft(v, plan));
+        if (n < 1) return finish(v, w);
+        ItemStack out = Items.markProduct(new ItemStack(plan.output()));
+        int maxStack = out.getMaxStackSize();
+        int crafted = 0;
+        for (int i = 0; i < n; i++) {
+            // Stop if the result would not fit (unstackable tools need a free slot each).
+            ItemStack probe = out.clone();
+            probe.setAmount(plan.perCraft());
+            if (!fits(v.getInventory(), probe, maxStack)) {
+                if (crafted == 0 && w.actionsThisTrip == 0) w.craftProblem = "my inventory is full";
+                break;
+            }
+            for (Map.Entry<Material, Integer> e : plan.perBatch().entrySet()) {
+                Storage.remove(v.getInventory(), e.getKey(), e.getValue());
+            }
+            v.getInventory().addItem(probe);
+            crafted++;
         }
-        for (ItemStack rest : v.getInventory().addItem(new ItemStack(plan.output(), plan.perCraft())).values()) {
-            v.getWorld().dropItem(v.getLocation(), rest);
-        }
+        if (crafted == 0) return finish(v, w);
         v.swingMainHand();
         v.getWorld().playSound(v.getLocation(), Sound.ENTITY_VILLAGER_WORK_TOOLSMITH, 0.6f, 1.0f);
-        w.actionsThisTrip += plan.perCraft();
-        w.craft = new Recipes.CraftPlan(plan.output(), plan.perCraft(), plan.perBatch(), plan.batches() - 1, plan.forOrder());
-        if (w.craft.batches() <= 0) return finish(v, w);
+        w.actionsThisTrip += crafted * plan.perCraft();
+        w.craft = new Recipes.CraftPlan(plan.output(), plan.perCraft(), plan.perBatch(), plan.batches() - crafted, plan.forOrder());
+        if (w.craft.batches() <= 0 || crafted < n) return finish(v, w);
         return Step.CONTINUE;
+    }
+
+    /** Would this stack fit in the inventory? */
+    private static boolean fits(Inventory inv, ItemStack stack, int maxStack) {
+        int room = 0;
+        for (ItemStack it : inv.getStorageContents()) {
+            if (Items.isEmpty(it)) room += maxStack;
+            else if (it.isSimilar(stack)) room += Math.max(0, maxStack - it.getAmount());
+            if (room >= stack.getAmount()) return true;
+        }
+        return false;
     }
 
     private Step finish(Villager v, Worker w) {
@@ -169,6 +207,15 @@ public final class CraftJob implements Job {
         int made = w.actionsThisTrip;
         w.craft = null;
         w.fetchedFrom.clear();
+        if (made == 0) {
+            // Nothing got made this trip: wait instead of fetching and returning the same items over and over.
+            w.nextScan.put(id(), System.currentTimeMillis() + 30_000L);
+            String why = w.craftProblem != null ? w.craftProblem : "I couldn't get all the ingredients";
+            plugin.reporter().report(w, EventReporter.Kind.PROBLEM, "CRAFT_STUCK",
+                    "I couldn't craft " + (plan == null ? "anything" : Items.pretty(plan.output())) + ": " + why
+                            + ". I'll try again in 30 seconds.", v.getLocation());
+        }
+        w.craftProblem = null;
         if (plan != null && made > 0) {
             String why = plan.forOrder() != plan.output() ? " (toward the order for " + Items.pretty(plan.forOrder()) + ")" : "";
             plugin.reporter().report(w, EventReporter.Kind.INFO, "CRAFTED",

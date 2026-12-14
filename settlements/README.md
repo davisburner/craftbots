@@ -5,7 +5,7 @@ them decide which jobs** (like the old Clay Soldiers mod). Give one an axe and i
 trees; add saplings and it replants; give it a hoe and seeds and it farms too. No AI model
 is involved yet. It's plain game logic.
 
-The ready-to-use plugin file is `dist/settlements-0.5.0.jar`. You don't have to
+The ready-to-use plugin file is `dist/settlements-0.5.1.jar`. You don't have to
 build anything to try it.
 
 ---
@@ -51,7 +51,7 @@ It stops right away and creates `eula.txt`. Open that file in Notepad, change
 ```powershell
 cd C:\path\to\CraftBots\settlements\run
 mkdir plugins -Force
-copy ..\dist\settlements-0.5.0.jar plugins\
+copy ..\dist\settlements-0.5.1.jar plugins\
 java -Xmx4G -jar paper.jar --nogui
 ```
 
@@ -231,7 +231,8 @@ named storage chests plus the worker's own chests.
 2. Optional: look at a crafting table and type `/worker workstation`. It crafts there.
    Without one it crafts standing at its delivery chest.
 3. `/worker start`. When an order is short, it walks to the storage that has the ingredients,
-   takes them, crafts (one craft per second), and delivers the result.
+   takes them, crafts (up to 8 crafts a second), and delivers the result. Crafted tools and
+   weapons always go to storage; they never become the crafter's own tools.
 
 It works out missing steps by itself. With only oak logs in storage and an order for 2
 wooden pickaxes, it makes planks first, then sticks, then the pickaxes, delivering each step
@@ -331,5 +332,5 @@ cd C:\path\to\CraftBots\settlements
 .\gradlew.bat build
 ```
 
-The new jar is `build\libs\settlements-0.5.0.jar`. The first build downloads Gradle and the
+The new jar is `build\libs\settlements-0.5.1.jar`. The first build downloads Gradle and the
 Paper API, so it takes a few minutes.
