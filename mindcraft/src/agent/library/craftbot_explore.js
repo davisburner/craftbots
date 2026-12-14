@@ -107,7 +107,7 @@ export function normalizePlaceType(text) {
 
 const LOCATE_DONE = /nearest|could not find|no structure|no biome|unknown|incorrect|invalid|not find/i;
 
-// Returns { x, y?, z, distance } or null. Needs op (CraftBot is op on Davis's servers).
+// Returns { x, y?, z, distance } or null. Needs op.
 export async function locate(bot, placeText) {
     const { kind, key } = normalizePlaceType(placeText);
     const ids = kind === 'structure' ? STRUCTURES[key] : [`minecraft:${key}`];
