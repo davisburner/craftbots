@@ -38,10 +38,20 @@ export async function resolveSettlement(bot, name) {
 }
 
 export async function readSettlement(bot, name) {
-    const info = { name, storages: [], workers: [], orders: [], stock: {} };
+    const info = { name, storages: [], workers: [], orders: [], stock: {}, buildings: [], housing: null };
     for (const l of await settleCommand(bot, `/settle info ${name}`)) {
         let m = l.match(/^Storage (\S+): (-?\d+) (-?\d+) (-?\d+)/);
         if (m) { info.storages.push({ name: m[1], pos: new Vec3(+m[2], +m[3], +m[4]) }); continue; }
+        // "Building main (warehouse): x y z to x y z - <contents>[, zone: z]" (Settlements 0.7.0+)
+        m = l.match(/^Building (\S+) \((\w+)\): (-?\d+) (-?\d+) (-?\d+) to (-?\d+) (-?\d+) (-?\d+)/);
+        if (m) {
+            const n = m.slice(3, 9).map(Number);
+            info.buildings.push({ name: m[1], type: m[2], min: new Vec3(Math.min(n[0], n[3]), Math.min(n[1], n[4]), Math.min(n[2], n[5])),
+                max: new Vec3(Math.max(n[0], n[3]), Math.max(n[1], n[4]), Math.max(n[2], n[5])) });
+            continue;
+        }
+        m = l.match(/^Housing: (.+)$/);
+        if (m) { info.housing = m[1]; continue; }
         m = l.match(/^Worker (\S+) - ([^,(]+)/);
         if (m) {
             // "Worker W2 - Idle, wants: axe, hoe" (wants is always last; Settlements 0.6.1+)
@@ -75,6 +85,8 @@ export async function readSettlement(bot, name) {
 
 export function describeSettlement(info) {
     const parts = [`Settlement ${info.name}: ${info.storages.length} storage chest(s), ${info.workers.length} worker(s).`];
+    if (info.buildings.length) parts.push('Buildings: ' + info.buildings.map(b => `${b.name} (${b.type})`).join(', ') + '.');
+    if (info.housing) parts.push(`Housing: ${info.housing}.`);
     if (info.workers.length) parts.push('Workers: ' + info.workers.map(w => `${w.name} (${w.state}${w.stopped ? ', stopped' : ''})`).join(', ') + '.');
     const open = info.orders.filter(o => o.have < o.want);
     parts.push(open.length ? 'Unfinished orders: ' + open.map(o => `${o.item} ${o.have}/${o.want}`).join(', ') + '.' : 'No unfinished orders.');
@@ -121,7 +133,16 @@ export async function helpSettlement(bot, name, perOrder = 64) {
     if (!found) { log(bot, `There are no settlements on this server yet.`); return false; }
     const info = await readSettlement(bot, found.name);
     log(bot, describeSettlement(info));
-    if (!info.storages.length) { log(bot, `${found.name} has no storage chest, so I have nowhere to deliver.`); return false; }
+    // warehouse chests count as settlement storage too (Settlements 0.7.0+); workers deliver there
+    for (const w of info.buildings.filter(b => b.type === 'warehouse')) {
+        await skills.goToPosition(bot, (w.min.x + w.max.x) / 2, w.min.y, (w.min.z + w.max.z) / 2, 4).catch(() => {});
+        const ids = ['chest', 'trapped_chest', 'barrel'].map(n => bot.registry.blocksByName[n].id);
+        for (const p of bot.findBlocks({ matching: ids, maxDistance: 48, count: 64 })) {
+            if (p.x < w.min.x || p.x > w.max.x || p.y < w.min.y || p.y > w.max.y || p.z < w.min.z || p.z > w.max.z) continue;
+            if (!info.storages.some(st => st.pos.equals(p))) info.storages.push({ name: `${w.name} warehouse`, pos: p });
+        }
+    }
+    if (!info.storages.length) { log(bot, `${found.name} has no storage chest or warehouse, so I have nowhere to deliver.`); return false; }
     bot._cbExcludeChests = new Set(info.storages.map(s => s.pos.toString()));
     const done = [];
     try {
